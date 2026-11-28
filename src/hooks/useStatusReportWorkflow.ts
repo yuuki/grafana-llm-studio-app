@@ -91,7 +91,7 @@ async function collectDashboardReportEvidence(
     signal,
   });
   for (const mw of metricRes.warnings) {
-    appendBoundedWarning(warnings, mw);
+    appendBoundedWarning(warnings, { code: mw.code, message: mw.message });
   }
   return {
     metrics: metricRes.metrics,

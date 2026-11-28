@@ -266,9 +266,11 @@ function buildSecureJsonData(draft: SaveSecretsDraft): Record<string, string> {
 
 export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: TranslateFn) {
   const { enabled, pinned, jsonData, secureJsonFields } = meta;
-  const llmInit = normalizeInitialLlmConfig(jsonData);
-  const limitsInit = normalizeInitialLimitsConfig(jsonData);
-  const storeInit = normalizeInitialStoreConfig(jsonData);
+  const [{ llm: llmInit, limits: limitsInit, store: storeInit }] = useState(() => ({
+    llm: normalizeInitialLlmConfig(jsonData),
+    limits: normalizeInitialLimitsConfig(jsonData),
+    store: normalizeInitialStoreConfig(jsonData),
+  }));
 
   // Track the latest saved jsonData snapshot locally so multiple saves without a page reload
   // never revert or wipe previously saved fields for inactive job store backends.
@@ -378,15 +380,15 @@ export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: Transl
     )
   );
 
-  const syncSavedBackendSecrets = (
-    trimmedGrafanaUrl: string,
-    trimmedRedisAddr: string,
-    effectiveRedisKeyPrefix: string,
-    trimmedPostgresAddr: string,
-    effectivePostgresSchema: string,
-    effectivePostgresTablePrefix: string
-  ) => {
-    setSavedGrafanaUrl(trimmedGrafanaUrl);
+  const syncSavedBackendSecrets = (saved: {
+    trimmedGrafanaUrl: string;
+    trimmedRedisAddr: string;
+    effectiveRedisKeyPrefix: string;
+    trimmedPostgresAddr: string;
+    effectivePostgresSchema: string;
+    effectivePostgresTablePrefix: string;
+  }) => {
+    setSavedGrafanaUrl(saved.trimmedGrafanaUrl);
     if (llmServiceAccountToken.trim().length > 0) {
       setIsTokenConfigured(true);
       setWasTokenReset(false);
@@ -396,8 +398,8 @@ export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: Transl
       setWasTokenReset(false);
     }
     if (jobStoreBackend === 'redis') {
-      setRedisKeyPrefix(effectiveRedisKeyPrefix);
-      setSavedRedisAddr(trimmedRedisAddr);
+      setRedisKeyPrefix(saved.effectiveRedisKeyPrefix);
+      setSavedRedisAddr(saved.trimmedRedisAddr);
       setSavedRedisTls(redisTls);
       if (redisPassword.length > 0) {
         setSavedRedisPasswordConfigured(true);
@@ -411,9 +413,9 @@ export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: Transl
       }
     }
     if (jobStoreBackend === 'postgres') {
-      setPostgresSchema(effectivePostgresSchema);
-      setPostgresTablePrefix(effectivePostgresTablePrefix);
-      setSavedPostgresAddr(trimmedPostgresAddr);
+      setPostgresSchema(saved.effectivePostgresSchema);
+      setPostgresTablePrefix(saved.effectivePostgresTablePrefix);
+      setSavedPostgresAddr(saved.trimmedPostgresAddr);
       setSavedPostgresSslMode(postgresSslMode);
       if (postgresPassword.length > 0) {
         setSavedPostgresPasswordConfigured(true);
@@ -549,14 +551,14 @@ export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: Transl
       );
 
       setSavedJsonData(nextJsonData);
-      syncSavedBackendSecrets(
+      syncSavedBackendSecrets({
         trimmedGrafanaUrl,
         trimmedRedisAddr,
         effectiveRedisKeyPrefix,
         trimmedPostgresAddr,
         effectivePostgresSchema,
-        effectivePostgresTablePrefix
-      );
+        effectivePostgresTablePrefix,
+      });
       setStatusMessage({
         severity: 'success',
         text: t('appConfig.status.savedMessage'),

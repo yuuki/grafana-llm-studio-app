@@ -3,6 +3,7 @@ package query
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/yuuki/grafana-llm-studio-app/pkg/ir"
@@ -185,20 +186,11 @@ func validateDashboardVariables(
 		if !ok {
 			return nil, fmt.Errorf("variable %q: %w: %q", v.Name, ErrMetricNotInCatalog, v.MetricName)
 		}
-		if len(item.Labels) > 0 && !containsString(item.Labels, v.LabelName) {
+		if len(item.Labels) > 0 && !slices.Contains(item.Labels, v.LabelName) {
 			warnings = append(warnings, fmt.Sprintf("variable %s: label %q not listed in sampled labels for %q", v.Name, v.LabelName, v.MetricName))
 		}
 	}
 	return warnings, nil
-}
-
-func containsString(items []string, target string) bool {
-	for _, item := range items {
-		if item == target {
-			return true
-		}
-	}
-	return false
 }
 
 func validateDashboardPanelQueries(

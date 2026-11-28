@@ -114,11 +114,7 @@ func (m *Manager) handleAnalyzeLLMError(
 		!errors.Is(err, llm.ErrLLMUnavailable) {
 		retErr = fmt.Errorf("%w: %s", llm.ErrLLMUnavailable, redactedErr)
 	}
-	snap, finishErr := m.finishReportJobWithStage(ctx, owner, jobID, opToken, StatusFailed, nil, "", errMsg, meta)
-	if errors.Is(finishErr, ErrJobCancelled) {
-		return snap, ErrJobCancelled
-	}
-	return snap, retErr
+	return m.failReportJob(ctx, owner, jobID, opToken, errMsg, meta, retErr)
 }
 
 func (m *Manager) decodeAndPersistStatusReport(

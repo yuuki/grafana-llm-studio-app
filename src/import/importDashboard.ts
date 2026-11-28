@@ -796,7 +796,7 @@ function importPanelTargets(
   const skipCounts = { foreignDs: 0, undeclaredVar: 0, withTemplate: 0 };
 
   for (let targetIdx = 0; targetIdx < rawTargets.length; targetIdx++) {
-    const query = evaluateRawPanelTarget(
+    const candidate = evaluateRawPanelTarget(
       rawTargets[targetIdx],
       rp.datasource,
       safeTitle,
@@ -805,16 +805,19 @@ function importPanelTargets(
       warnings,
       skipCounts
     );
-    if (!query) {
+    if (!candidate) {
       continue;
     }
     if (importedQueries.length >= MAX_QUERIES_PER_PANEL) {
       warnings.push(`Panel "${safeTitle}": truncated to max ${MAX_QUERIES_PER_PANEL} queries`);
       break;
     }
+    const legend = sanitizeImportedLegend(candidate.rawLegend, safeTitle, warnings);
     importedQueries.push({
       refId: ALLOWED_QUERY_REF_IDS[importedQueries.length],
-      ...query,
+      ...(options.queryKind ? { kind: options.queryKind } : {}),
+      expr: candidate.expr,
+      ...(legend ? { legendFormat: legend } : {}),
     });
     importedTargetIndices.push(targetIdx);
   }
@@ -842,7 +845,7 @@ function evaluateRawPanelTarget(
   options: ImportConversionOptions,
   warnings: string[],
   skipCounts: { foreignDs: number; undeclaredVar: number; withTemplate: number }
-): Omit<QueryIR, 'refId'> | null {
+): { expr: string; rawLegend: unknown } | null {
   if (!rt || typeof rt !== 'object' || Array.isArray(rt)) {
     return null;
   }
@@ -882,11 +885,9 @@ function evaluateRawPanelTarget(
     );
     return null;
   }
-  const legend = sanitizeImportedLegend(target.legendFormat, safeTitle, warnings);
   return {
-    ...(options.queryKind ? { kind: options.queryKind } : {}),
     expr: cleanExpr,
-    ...(legend ? { legendFormat: legend } : {}),
+    rawLegend: target.legendFormat,
   };
 }
 

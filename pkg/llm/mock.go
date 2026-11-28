@@ -75,10 +75,22 @@ func (m *MockClient) GenerateIR(ctx context.Context, req GenerateRequest) ([]byt
 		return buildFallbackSinglePanelIR(req, lowerIntent, selector, queryKind, isMetricsQL, variables)
 	}
 
-	panels := m.buildMockStandardPanels(
-		req, lowerIntent, selector, queryKind, isMetricsQL, count,
-		hasReq, reqMetric, hasDur, durMetric, hasCPU, cpuMetric, hasMem, memMetric,
-	)
+	panels := m.buildMockStandardPanels(mockStandardPanelsInput{
+		req:         req,
+		lowerIntent: lowerIntent,
+		selector:    selector,
+		queryKind:   queryKind,
+		isMetricsQL: isMetricsQL,
+		count:       count,
+		hasReq:      hasReq,
+		reqMetric:   reqMetric,
+		hasDur:      hasDur,
+		durMetric:   durMetric,
+		hasCPU:      hasCPU,
+		cpuMetric:   cpuMetric,
+		hasMem:      hasMem,
+		memMetric:   memMetric,
+	})
 	if len(panels) == 0 {
 		return nil, CompletionMeta{ProviderMode: "mock"}, ErrInsufficientMetrics
 	}
@@ -191,52 +203,60 @@ func buildFallbackSinglePanelIR(
 	return raw, CompletionMeta{FinishReason: "stop", Model: "mock-deterministic-v1", ProviderMode: "mock"}, err
 }
 
-func (m *MockClient) buildMockStandardPanels(
-	req GenerateRequest,
-	lowerIntent, selector, queryKind string,
-	isMetricsQL bool,
-	count int64,
-	hasReq bool, reqMetric ir.MetricCatalogItem,
-	hasDur bool, durMetric ir.MetricCatalogItem,
-	hasCPU bool, cpuMetric ir.MetricCatalogItem,
-	hasMem bool, memMetric ir.MetricCatalogItem,
-) []ir.PanelIR {
-	wantError := containsAny(lowerIntent, "error", "エラー", "5xx", "red")
-	wantLatency := containsAny(lowerIntent, "latency", "レイテンシ", "p95", "duration", "red")
-	wantReq := containsAny(lowerIntent, "request", "リクエスト", "rps", "traffic", "red")
-	wantCPU := containsAny(lowerIntent, "cpu")
-	wantMem := containsAny(lowerIntent, "mem", "メモリ")
-	wantMultiQuery := containsAny(lowerIntent, "multi", "p50", "p99", "マルチクエリ", "比較")
+type mockStandardPanelsInput struct {
+	req         GenerateRequest
+	lowerIntent string
+	selector    string
+	queryKind   string
+	isMetricsQL bool
+	count       int64
+	hasReq      bool
+	reqMetric   ir.MetricCatalogItem
+	hasDur      bool
+	durMetric   ir.MetricCatalogItem
+	hasCPU      bool
+	cpuMetric   ir.MetricCatalogItem
+	hasMem      bool
+	memMetric   ir.MetricCatalogItem
+}
 
-	maxPanels := req.MaxPanels
+func (m *MockClient) buildMockStandardPanels(in mockStandardPanelsInput) []ir.PanelIR {
+	wantError := containsAny(in.lowerIntent, "error", "エラー", "5xx", "red")
+	wantLatency := containsAny(in.lowerIntent, "latency", "レイテンシ", "p95", "duration", "red")
+	wantReq := containsAny(in.lowerIntent, "request", "リクエスト", "rps", "traffic", "red")
+	wantCPU := containsAny(in.lowerIntent, "cpu")
+	wantMem := containsAny(in.lowerIntent, "mem", "メモリ")
+	wantMultiQuery := containsAny(in.lowerIntent, "multi", "p50", "p99", "マルチクエリ", "比較")
+
+	maxPanels := in.req.MaxPanels
 	if maxPanels <= 0 || maxPanels > ir.MaxPanelsHardCap {
 		maxPanels = ir.DefaultMaxPanels
 	}
 
 	var panels []ir.PanelIR
-	if hasReq && (wantReq || (!wantError && !wantLatency && !wantCPU && !wantMem)) {
-		panels = append(panels, m.buildMockRequestRatePanel(reqMetric.Name, selector, queryKind, lowerIntent, isMetricsQL, count))
+	if in.hasReq && (wantReq || (!wantError && !wantLatency && !wantCPU && !wantMem)) {
+		panels = append(panels, m.buildMockRequestRatePanel(in.reqMetric.Name, in.selector, in.queryKind, in.lowerIntent, in.isMetricsQL, in.count))
 	}
-	if hasReq && wantError && len(panels) < maxPanels {
-		panels = append(panels, buildMockErrorRatePanel(req.Scope, reqMetric.Name, selector, queryKind, lowerIntent, isMetricsQL))
+	if in.hasReq && wantError && len(panels) < maxPanels {
+		panels = append(panels, buildMockErrorRatePanel(in.req.Scope, in.reqMetric.Name, in.selector, in.queryKind, in.lowerIntent, in.isMetricsQL))
 	}
-	if hasDur && wantLatency && len(panels) < maxPanels {
-		panels = append(panels, buildMockLatencyPanel(durMetric.Name, selector, queryKind, wantMultiQuery))
+	if in.hasDur && wantLatency && len(panels) < maxPanels {
+		panels = append(panels, buildMockLatencyPanel(in.durMetric.Name, in.selector, in.queryKind, wantMultiQuery))
 	}
-	if hasCPU && wantCPU && len(panels) < maxPanels {
+	if in.hasCPU && wantCPU && len(panels) < maxPanels {
 		panels = append(panels, ir.PanelIR{
 			ID:            "panel-cpu-usage",
 			Type:          "timeseries",
 			Title:         "CPU Usage Rate",
 			DatasourceRef: ir.SelectedDatasourceRef,
-			Query:         ir.QueryIR{Kind: queryKind, Expr: fmt.Sprintf("sum(rate(%s%s[5m]))", cpuMetric.Name, selector), LegendFormat: "cpu"},
+			Query:         ir.QueryIR{Kind: in.queryKind, Expr: fmt.Sprintf("sum(rate(%s%s[5m]))", in.cpuMetric.Name, in.selector), LegendFormat: "cpu"},
 			Unit:          "short",
 			Layout:        ir.LayoutHint{Row: 2, Col: 0, Width: "half"},
 		})
 	}
-	if hasMem && wantMem && len(panels) < maxPanels {
+	if in.hasMem && wantMem && len(panels) < maxPanels {
 		memType := "stat"
-		if containsAny(lowerIntent, "state-timeline", "timeline", "タイムライン") {
+		if containsAny(in.lowerIntent, "state-timeline", "timeline", "タイムライン") {
 			memType = "state-timeline"
 		}
 		panels = append(panels, ir.PanelIR{
@@ -244,7 +264,7 @@ func (m *MockClient) buildMockStandardPanels(
 			Type:          memType,
 			Title:         "Resident Memory",
 			DatasourceRef: ir.SelectedDatasourceRef,
-			Query:         ir.QueryIR{Kind: queryKind, Expr: fmt.Sprintf("avg(%s%s)", memMetric.Name, selector), LegendFormat: "memory"},
+			Query:         ir.QueryIR{Kind: in.queryKind, Expr: fmt.Sprintf("avg(%s%s)", in.memMetric.Name, in.selector), LegendFormat: "memory"},
 			Unit:          "bytes",
 			Layout:        ir.LayoutHint{Row: 2, Col: 1, Width: "half"},
 		})

@@ -497,4 +497,34 @@ describe('Safe Grafana dashboard import into constrained IR v1.1 draft', () => {
       importedTargetIndices: [0],
     });
   });
+
+  it('does not emit legendFormat warnings for targets truncated past the per-panel query cap', () => {
+    const dash = {
+      uid: 'trunc-legend',
+      title: 'Truncated Legend Dashboard',
+      panels: [
+        {
+          id: 1,
+          type: 'timeseries',
+          title: 'CPU',
+          datasource: { type: 'prometheus', uid: 'prom-main' },
+          gridPos: { x: 0, y: 0, w: 24, h: 8 },
+          targets: [
+            { expr: 'rate(http_requests_total[5m])' },
+            { expr: 'rate(http_errors_total[5m])' },
+            { expr: 'rate(http_timeouts_total[5m])' },
+            { expr: 'rate(http_retries_total[5m])', legendFormat: '{{instance}} $env' },
+          ],
+        },
+      ],
+    };
+
+    const { draft, report } = convertGrafanaDashboardToIR(dash, {
+      selectedDatasourceUid: 'prom-main',
+    });
+
+    expect(draft.panels).toHaveLength(1);
+    expect(draft.panels[0].queries).toHaveLength(3);
+    expect(report.warnings).toEqual(['Panel "CPU": truncated to max 3 queries']);
+  });
 });

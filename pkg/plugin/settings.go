@@ -270,6 +270,9 @@ func LoadSettingsWithOptions(appSettings backend.AppInstanceSettings, opts LoadO
 	if err := normalizeDatasourceSettings(&js); err != nil {
 		return Settings{}, err
 	}
+	if err := validateLLMModeSettings(&js); err != nil {
+		return Settings{}, err
+	}
 	if err := normalizeJobStoreSettings(&js, strings.TrimSpace(opts.PinnedRedisAddr), strings.TrimSpace(opts.PinnedPostgresAddr)); err != nil {
 		return Settings{}, err
 	}
@@ -343,9 +346,6 @@ func normalizeLLMSettings(js *JSONSettings, trustedAppURL string) (string, strin
 		effectiveRepairs = min(max(*js.MaxRepairAttempts, 0), 2)
 	}
 
-	if err := validateLLMModeSettings(js); err != nil {
-		return "", "", 0, err
-	}
 	return rawGrafanaURL, reasoning, effectiveRepairs, nil
 }
 

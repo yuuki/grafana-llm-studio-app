@@ -270,14 +270,14 @@ func (r *Runner) runScenario(ctx context.Context, sc Scenario, iteration int) Ca
 		return failCase(res, "setup", adapterErr.Error())
 	}
 
-	raw, meta, latencyMs, stage, detail := r.invokeScenarioLLM(ctx, sc, safeScope, boundedCatalog, maxPanels, qKind, adapter)
-	res.LatencyMs = latencyMs
-	res.Meta = meta
-	if stage != "" {
-		return failCase(res, stage, detail)
+	llmOut := r.invokeScenarioLLM(ctx, sc, safeScope, boundedCatalog, maxPanels, qKind, adapter)
+	res.LatencyMs = llmOut.latencyMs
+	res.Meta = llmOut.meta
+	if llmOut.failureStage != "" {
+		return failCase(res, llmOut.failureStage, llmOut.failureDetail)
 	}
 
-	finalDoc, patchPtr, diffs, ok := decodeAndApplyScenarioOutput(sc, raw, maxPanels, &res)
+	finalDoc, patchPtr, diffs, ok := decodeAndApplyScenarioOutput(sc, llmOut.raw, maxPanels, &res)
 	if !ok {
 		return res
 	}
@@ -329,6 +329,14 @@ func failCase(res CaseResult, stage, detail string) CaseResult {
 	return res
 }
 
+type scenarioLLMOutcome struct {
+	raw           []byte
+	meta          llm.CompletionMeta
+	latencyMs     int64
+	failureStage  string
+	failureDetail string
+}
+
 func (r *Runner) invokeScenarioLLM(
 	ctx context.Context,
 	sc Scenario,
@@ -337,7 +345,7 @@ func (r *Runner) invokeScenarioLLM(
 	maxPanels int,
 	qKind query.Kind,
 	adapter query.Adapter,
-) ([]byte, llm.CompletionMeta, int64, string, string) {
+) scenarioLLMOutcome {
 	start := time.Now()
 	var (
 		raw  []byte
@@ -357,7 +365,7 @@ func (r *Runner) invokeScenarioLLM(
 		})
 	case KindPatch:
 		if sc.BaseIR == nil {
-			return nil, llm.CompletionMeta{}, 0, "setup", "patch scenario missing BaseIR"
+			return scenarioLLMOutcome{failureStage: "setup", failureDetail: "patch scenario missing BaseIR"}
 		}
 		raw, meta, err = r.client.GeneratePatch(ctx, llm.PatchRequest{
 			CurrentIR:     sc.BaseIR.Clone(),
@@ -370,7 +378,7 @@ func (r *Runner) invokeScenarioLLM(
 		})
 	case KindRepair:
 		if sc.BaseIR == nil || len(sc.RepairTargets) == 0 {
-			return nil, llm.CompletionMeta{}, 0, "setup", "repair scenario missing BaseIR or RepairTargets"
+			return scenarioLLMOutcome{failureStage: "setup", failureDetail: "repair scenario missing BaseIR or RepairTargets"}
 		}
 		raw, meta, err = r.client.RepairPanels(ctx, llm.RepairRequest{
 			CurrentIR:    sc.BaseIR.Clone(),
@@ -381,7 +389,7 @@ func (r *Runner) invokeScenarioLLM(
 			DialectRules: adapter.PromptRules(),
 		})
 	default:
-		return nil, llm.CompletionMeta{}, 0, "setup", fmt.Sprintf("unsupported scenario kind %q", sc.Kind)
+		return scenarioLLMOutcome{failureStage: "setup", failureDetail: fmt.Sprintf("unsupported scenario kind %q", sc.Kind)}
 	}
 
 	latencyMs := time.Since(start).Milliseconds()
@@ -390,9 +398,9 @@ func (r *Runner) invokeScenarioLLM(
 		if errors.Is(err, llm.ErrOutputTruncated) || errors.Is(err, llm.ErrOutputRefused) {
 			stage = "finish_reason"
 		}
-		return nil, meta, latencyMs, stage, err.Error()
+		return scenarioLLMOutcome{meta: meta, latencyMs: latencyMs, failureStage: stage, failureDetail: err.Error()}
 	}
-	return raw, meta, latencyMs, "", ""
+	return scenarioLLMOutcome{raw: raw, meta: meta, latencyMs: latencyMs}
 }
 
 func decodeAndApplyScenarioOutput(
