@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.2] - 2026-11-29
+
 ### Added
 - **Operational Status & Incident Analysis Report (`/a/yuuki-llmstudio-app/reports`):** On-demand, evidence-grounded LLM status and incident analysis page routed via `POST /api/plugins/yuuki-llmstudio-app/resources/jobs/analyze` (ADR-005):
   - Collects Grafana Unified Alerting states (`/api/alertmanager/grafana/api/v2/alerts` and `/api/prometheus/grafana/api/v1/rules?limit_alerts=20`) and optional read-only dashboard metric summaries (current window `15m`/`1h`/`6h`/`24h` vs. `preceding`/`24h_ago`/`none` baseline) strictly in the browser under the logged-in user's Grafana session.
