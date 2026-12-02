@@ -24,13 +24,13 @@
   },
   "dependencies": {
     "@emotion/css": "11.13.5",
-    "@grafana/data": "12.4.15",
+    "@grafana/data": "12.4.16",
     "@grafana/grafana-foundation-sdk": "0.0.22",
-    "@grafana/i18n": "12.4.15",
-    "@grafana/runtime": "12.4.15",
+    "@grafana/i18n": "12.4.16",
+    "@grafana/runtime": "12.4.16",
     "@grafana/scenes": "9.3.0",
-    "@grafana/schema": "12.4.15",
-    "@grafana/ui": "12.4.15",
+    "@grafana/schema": "12.4.16",
+    "@grafana/ui": "12.4.16",
     "i18next": "25.10.10",
     "react": "18.3.1",
     "react-dom": "18.3.1",
@@ -39,7 +39,7 @@
     "rxjs": "7.8.2"
   },
   "devDependencies": {
-    "@grafana/e2e-selectors": "12.4.15",
+    "@grafana/e2e-selectors": "12.4.16",
     "@grafana/eslint-config": "10.0.0",
     "@grafana/plugin-e2e": "4.1.1",
     "@grafana/sign-plugin": "4.0.0",
