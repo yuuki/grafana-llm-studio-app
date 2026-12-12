@@ -202,7 +202,9 @@
     },
     "datasource": {
       "fieldset": "データソース許可設定（MVP: 単一 Organization・Prometheus 互換）",
-      "allowedUidsLabel": "許可する Prometheus / VictoriaMetrics データソース UID（カンマ区切り）",
+      "allowedUidsLabel": "許可する Prometheus / VictoriaMetrics データソース",
+      "placeholder": "名前または UID で検索（複数選択可）",
+      "customUid": "入力した UID を追加（カンマ区切り可）",
       "allowedUidsDescription": "ここで許可されたデータソースのみ Studio で選択可能になります。LLM が任意の UID を指定することはできません。",
       "dialectsLabel": "データソースごとのクエリ方言上書き（任意）",
       "dialectsDescription": "Grafana 標準 Prometheus プラグイン経由で VictoriaMetrics に接続している場合など、UID 単位で MetricsQL / PromQL を固定できます。Auto の場合はデータソース種別から自動判定します。",

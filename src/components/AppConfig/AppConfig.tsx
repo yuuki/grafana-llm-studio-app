@@ -45,9 +45,8 @@ export const AppConfig: React.FC<PluginConfigPageProps<AppPluginMeta<StudioJsonD
 
       <DatasourceAllowlistSection
         t={t}
-        allowedDsText={state.allowedDsText}
-        onAllowedDsTextChange={state.setAllowedDsText}
-        parsedAllowedUids={state.parsedAllowedUids}
+        allowedUids={state.allowedUids}
+        onAllowedUidsChange={state.onAllowedUidsChange}
         datasourceDialects={state.datasourceDialects}
         onDialectChange={(uid, dialect) =>
           state.setDatasourceDialects((prev) => ({ ...prev, [uid]: dialect }))

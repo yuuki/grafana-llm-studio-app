@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Compare recent reports, filter evidence, inspect exclusions and open source panels. An unavailable handoff datasource now requires explicit selection.
 
 ### Added
+- Administrators can search by name or UID and select multiple Prometheus and VictoriaMetrics datasources in the Studio settings dropdown. Manual UID entry remains available.
+- Numeric settings offer dropdowns for bounded values and editable suggestions for token limits, timeouts, deadlines and job retention.
 - Studio discovers metrics after scope input, explains missing prerequisites, remembers the last request and offers a separate new draft action. The editor adapts to narrow screens and supports an expanded preview. Studio and Reports share paged dashboard search.
 - **SSH deployment script (`npm run deploy:grafana:ssh`, `scripts/deploy-plugin-ssh.sh`):** Builds the frontend and one backend binary locally and installs them into a remote Grafana's plugin directory over SSH, with optional `sudo` (prompting once for its password when needed) and Grafana restart, like the maintainer's other plugins. `make test-scripts` tests it.
 

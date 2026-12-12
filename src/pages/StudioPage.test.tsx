@@ -660,6 +660,21 @@ describe('StudioPage v1.1 safe import & variable cache invalidation', () => {
     });
   });
 
+  test('opening import offers dashboard choices without selecting the first result', async () => {
+    mockListExistingDashboards.mockResolvedValueOnce([
+      { title: 'Operations', uid: 'ops' },
+      { title: 'Overview', uid: 'summary' },
+    ]);
+    render(<StudioPage />);
+    await screen.findByText(t('studio.mockBanner.title'));
+    fireEvent.click(screen.getByText(t('studio.import.openButton')));
+    const option = await screen.findByRole('option', { name: 'Overview (summary)' });
+    const input = screen.getByPlaceholderText('existing-dashboard-uid') as HTMLInputElement;
+    expect(input.value).toBe('');
+    fireEvent.change(option.closest('select')!, { target: { value: 'summary' } });
+    expect(input.value).toBe('summary');
+  });
+
   test('safe import defaults to create-as-copy and only uses revision-checked PUT when explicitly opted in', async () => {
     const reqHash = await computeQueryHash(REQ_EXPR);
 

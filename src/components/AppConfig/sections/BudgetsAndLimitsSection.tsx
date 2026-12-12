@@ -1,6 +1,7 @@
 import React from 'react';
-import { Field, FieldSet, Input } from '@grafana/ui';
-import { formatNumberValue, parseNumberInput, TranslateFn } from '../validation';
+import { FieldSet } from '@grafana/ui';
+import { TranslateFn } from '../validation';
+import { NumericSettingField } from './NumericSettingField';
 
 export interface BudgetsAndLimitsSectionProps {
   t: TranslateFn;
@@ -42,77 +43,53 @@ export const BudgetsAndLimitsSection: React.FC<BudgetsAndLimitsSectionProps> = (
   onMaxConcurrentQueriesChange,
 }) => (
   <FieldSet label={t('appConfig.limits.fieldset')}>
-    <Field label={t('appConfig.limits.maxPanels')}>
-      <Input
-        type="number"
-        min={1}
-        max={6}
-        value={formatNumberValue(maxPanels)}
-        onChange={(e) => onMaxPanelsChange(parseNumberInput(e.currentTarget.value))}
-      />
-    </Field>
-    <Field label={t('appConfig.limits.maxRepairAttempts')}>
-      <Input
-        type="number"
-        min={0}
-        max={2}
-        value={formatNumberValue(maxRepairAttempts)}
-        onChange={(e) => onMaxRepairAttemptsChange(parseNumberInput(e.currentTarget.value))}
-      />
-    </Field>
-    <Field label={t('appConfig.limits.maxOutputTokens')}>
-      <Input
-        type="number"
-        min={256}
-        max={8192}
-        value={formatNumberValue(maxOutputTokens)}
-        onChange={(e) => onMaxOutputTokensChange(parseNumberInput(e.currentTarget.value))}
-      />
-    </Field>
-    <Field label={t('appConfig.limits.llmTimeoutSeconds')}>
-      <Input
-        type="number"
-        min={5}
-        max={120}
-        value={formatNumberValue(llmTimeoutSeconds)}
-        onChange={(e) => onLlmTimeoutSecondsChange(parseNumberInput(e.currentTarget.value))}
-      />
-    </Field>
-    <Field label={t('appConfig.limits.jobDeadlineSeconds')}>
-      <Input
-        type="number"
-        min={10}
-        max={180}
-        value={formatNumberValue(jobDeadlineSeconds)}
-        onChange={(e) => onJobDeadlineSecondsChange(parseNumberInput(e.currentTarget.value))}
-      />
-    </Field>
-    <Field label={t('appConfig.limits.maxConcurrentJobs')}>
-      <Input
-        type="number"
-        min={1}
-        max={16}
-        value={formatNumberValue(maxConcurrentJobs)}
-        onChange={(e) => onMaxConcurrentJobsChange(parseNumberInput(e.currentTarget.value))}
-      />
-    </Field>
-    <Field label={t('appConfig.limits.validationTimeoutSeconds')}>
-      <Input
-        type="number"
-        min={2}
-        max={30}
-        value={formatNumberValue(validationTimeoutSeconds)}
-        onChange={(e) => onValidationTimeoutSecondsChange(parseNumberInput(e.currentTarget.value))}
-      />
-    </Field>
-    <Field label={t('appConfig.limits.maxConcurrentQueries')}>
-      <Input
-        type="number"
-        min={1}
-        max={4}
-        value={formatNumberValue(maxConcurrentQueries)}
-        onChange={(e) => onMaxConcurrentQueriesChange(parseNumberInput(e.currentTarget.value))}
-      />
-    </Field>
+    <NumericSettingField
+      setting="maxPanels"
+      label={t('appConfig.limits.maxPanels')}
+      value={maxPanels}
+      onChange={onMaxPanelsChange}
+    />
+    <NumericSettingField
+      setting="maxRepairAttempts"
+      label={t('appConfig.limits.maxRepairAttempts')}
+      value={maxRepairAttempts}
+      onChange={onMaxRepairAttemptsChange}
+    />
+    <NumericSettingField
+      setting="maxOutputTokens"
+      label={t('appConfig.limits.maxOutputTokens')}
+      value={maxOutputTokens}
+      onChange={onMaxOutputTokensChange}
+    />
+    <NumericSettingField
+      setting="llmTimeoutSeconds"
+      label={t('appConfig.limits.llmTimeoutSeconds')}
+      value={llmTimeoutSeconds}
+      onChange={onLlmTimeoutSecondsChange}
+    />
+    <NumericSettingField
+      setting="jobDeadlineSeconds"
+      label={t('appConfig.limits.jobDeadlineSeconds')}
+      value={jobDeadlineSeconds}
+      onChange={onJobDeadlineSecondsChange}
+    />
+    <NumericSettingField
+      setting="maxConcurrentJobs"
+      label={t('appConfig.limits.maxConcurrentJobs')}
+      value={maxConcurrentJobs}
+      onChange={onMaxConcurrentJobsChange}
+    />
+    <NumericSettingField
+      setting="validationTimeoutSeconds"
+      label={t('appConfig.limits.validationTimeoutSeconds')}
+      value={validationTimeoutSeconds}
+      onChange={onValidationTimeoutSecondsChange}
+    />
+    <NumericSettingField
+      setting="maxConcurrentQueries"
+      label={t('appConfig.limits.maxConcurrentQueries')}
+      value={maxConcurrentQueries}
+      onChange={onMaxConcurrentQueriesChange}
+    />
   </FieldSet>
 );

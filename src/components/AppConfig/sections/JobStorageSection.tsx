@@ -1,7 +1,8 @@
 import React from 'react';
 import { Checkbox, Field, FieldSet, Input, SecretInput, Select } from '@grafana/ui';
 import { JobStoreBackend, PostgresSslMode } from '../types';
-import { formatNumberValue, parseNumberInput, TranslateFn } from '../validation';
+import { TranslateFn } from '../validation';
+import { NumericSettingField } from './NumericSettingField';
 
 export interface JobStorageSectionProps {
   t: TranslateFn;
@@ -94,15 +95,12 @@ export const JobStorageSection: React.FC<JobStorageSectionProps> = ({
         onChange={(v) => onJobStoreBackendChange((v.value as JobStoreBackend) ?? 'memory')}
       />
     </Field>
-    <Field label={t('appConfig.jobStorage.jobTtlMinutesLabel')}>
-      <Input
-        type="number"
-        min={1}
-        max={1440}
-        value={formatNumberValue(jobTtlMinutes)}
-        onChange={(e) => onJobTtlMinutesChange(parseNumberInput(e.currentTarget.value))}
-      />
-    </Field>
+    <NumericSettingField
+      setting="jobTtlMinutes"
+      label={t('appConfig.jobStorage.jobTtlMinutesLabel')}
+      value={jobTtlMinutes}
+      onChange={onJobTtlMinutesChange}
+    />
 
     {jobStoreBackend === 'redis' && (
       <>
@@ -116,15 +114,12 @@ export const JobStorageSection: React.FC<JobStorageSectionProps> = ({
             placeholder="redis:6379"
           />
         </Field>
-        <Field label={t('appConfig.jobStorage.redisDbLabel')}>
-          <Input
-            type="number"
-            min={0}
-            max={15}
-            value={formatNumberValue(redisDb)}
-            onChange={(e) => onRedisDbChange(parseNumberInput(e.currentTarget.value))}
-          />
-        </Field>
+        <NumericSettingField
+          setting="redisDb"
+          label={t('appConfig.jobStorage.redisDbLabel')}
+          value={redisDb}
+          onChange={onRedisDbChange}
+        />
         <Field
           label={t('appConfig.jobStorage.redisKeyPrefixLabel')}
           description={t('appConfig.jobStorage.redisKeyPrefixDescription')}
