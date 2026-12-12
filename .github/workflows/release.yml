@@ -56,7 +56,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "26.13.0"
+          node-version: "26.15.0"
           package-manager-cache: false
 
       - name: Set up Go
@@ -154,7 +154,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "26.13.0"
+          node-version: "26.15.0"
           package-manager-cache: false
 
       - name: Set up Go
@@ -201,7 +201,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: "26.13.0"
+          node-version: "26.15.0"
           package-manager-cache: false
 
       - name: Install Node.js dependencies

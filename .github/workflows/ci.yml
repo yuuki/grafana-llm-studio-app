@@ -27,7 +27,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.0'
           cache: 'npm'
 
       - name: Install npm dependencies
@@ -108,7 +108,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9.3.0
         with:
-          version: v2.15.0 # same as GOLANGCI_LINT_VERSION in the Makefile
+          version: v2.16.0 # same as GOLANGCI_LINT_VERSION in the Makefile
           args: ./pkg/... ./cmd/...
 
       - name: go.mod tidiness
@@ -125,7 +125,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.0'
           cache: 'npm'
 
       - uses: actions/setup-go@v7.1.0
@@ -179,7 +179,7 @@ jobs:
 
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.0'
           cache: 'npm'
 
       - name: Download plugin build
