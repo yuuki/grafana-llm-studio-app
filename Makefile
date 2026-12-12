@@ -48,13 +48,13 @@ SHELL := bash
 	sign package package-airgap verify-package \
 	lint lint-go lint-frontend vet typecheck fmt lint-actions lock-actions \
 	verify-schemas verify-bundle verify-sse verify-llm-protocol \
-	test test-go test-race test-ts test-frontend test-release test-e2e test-integration test-fuzz bench \
+	test test-go test-race test-ts test-frontend test-release test-scripts test-e2e test-integration test-fuzz bench \
 	vuln vuln-deps vuln-deps-sarif complexity
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-check: lint lint-actions verify-schemas test-race test-frontend test-release build ## Local pre-PR gate: the required PR CI minus the live E2E stack
+check: lint lint-actions verify-schemas test-race test-frontend test-release test-scripts build ## Local pre-PR gate: the required PR CI minus the live E2E stack
 
 verify: verify-schemas vet typecheck test-race test-frontend test-release build ## Schema sync, vet, type check, unit tests and the plugin build (`make check` adds the linters)
 
@@ -140,7 +140,7 @@ verify-llm-protocol: build-bench ## Wire checks through real grafana-llm-app con
 		$(COMPOSE) -f deploy/docker-compose.bench-verify.yml down -v; \
 		exit $$status
 
-test: test-go test-frontend test-release ## All unit tests: Go, frontend and the release scripts
+test: test-go test-frontend test-release test-scripts ## All unit tests: Go, frontend, the release and the deploy scripts
 
 test-go: ## Go unit tests
 	go test $(GO_PACKAGES)
@@ -155,6 +155,9 @@ test-frontend: $(NODE_MODULES) ## Frontend unit and parity tests (Jest)
 
 test-release: ## Release packaging helper tests (node --test)
 	npm run test:release
+
+test-scripts: ## Tests for the SSH deploy script (bash with fake npm, node, ssh and sudo)
+	bash scripts/deploy-plugin-ssh.test.sh
 
 test-e2e: $(NODE_MODULES) ## Playwright tests against a running stack (GRAFANA_URL, default http://127.0.0.1:3000)
 	npm run test:e2e

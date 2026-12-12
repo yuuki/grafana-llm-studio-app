@@ -50,6 +50,10 @@ jobs:
       - name: Release packaging helper tests
         run: npm run test:release
 
+      # bash with fake npm, node, ssh and sudo (scripts/deploy-plugin-ssh.sh).
+      - name: Deploy script tests
+        run: make test-scripts
+
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
