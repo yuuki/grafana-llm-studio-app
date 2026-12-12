@@ -345,6 +345,61 @@ describe.each(SUPPORTED_LOCALES)(
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
+    const datasource = { uid: 'prom-main', type: 'prometheus' };
+    const scope = { labelName: 'service', labelValue: 'checkout-api' };
+    const rawPanel = {
+      id: 8, title: 'Availability', type: 'timeseries', datasource,
+      timeShift: '1d', maxDataPoints: 240, interval: '1m',
+      targets: [{ refId: 'A', expr: 'up{service="checkout-api"}' }],
+    };
+
+    async function updateImportedSpec(
+      original: Record<string, unknown>,
+      edit: (draft: DashboardIR) => DashboardIR
+    ) {
+      const imported = convertGrafanaDashboardToIR(original, { selectedDatasourceUid: datasource.uid, scope });
+      const currentIR = { ...edit(imported.draft), revision: 2 };
+      const spec = normalizeDashboardIR(currentIR, datasource, 6, scope);
+      mockFetch.mockReturnValueOnce(of({ data: {} }));
+      await new DashboardSaver().updateExistingDashboard({
+        currentIR, spec, patchContext: imported.patchContext, targetUid: 'availability',
+        folderUid: '', expectedResourceVersion: '5', previewedRevision: 2,
+      });
+      return mockFetch.mock.calls[0][0].data.spec;
+    }
+
+    test('changing visualization preserves panel query and relative time settings', async () => {
+      const original = {
+        title: 'Availability',
+        panels: [{ ...rawPanel, description: 'Old note', pluginVersion: '1.0', options: { tooltip: {} } }],
+      };
+      const saved = await updateImportedSpec(original, (draft) => ({
+        ...draft,
+        panels: [{ ...draft.panels[0], type: 'stat', description: undefined }],
+      }));
+      expect(saved.panels[0]).toMatchObject({ ...rawPanel, type: 'stat' });
+      expect(saved.panels[0]).not.toHaveProperty('description');
+      expect(saved.panels[0]).not.toHaveProperty('pluginVersion', '1.0');
+      expect(saved.panels[0].options).toHaveProperty('reduceOptions');
+    });
+
+    test.each([
+      ['classic', 'label_values(up, instance)'],
+      ['structured', { qryType: 1, metric: 'up', label: 'instance' }],
+    ])('saves the preview scope on an unchanged %s query variable', async (_, query) => {
+      const variable = {
+        type: 'query', name: 'instance', datasource, query,
+        definition: 'label_values(up, instance)', current: { value: 'web01' },
+        options: [{ value: 'old-option' }], refresh: 0, sort: 3,
+      };
+      const original = { title: 'Availability', panels: [rawPanel], templating: { list: [variable] } };
+      const saved = await updateImportedSpec(original, (draft) => ({ ...draft, title: 'Availability by instance' }));
+      const expectedQuery = 'label_values(up{service="checkout-api"}, instance)';
+      expect(saved.templating.list[0]).toMatchObject({
+        query: expectedQuery, definition: expectedQuery, options: [], refresh: 1, sort: 3,
+      });
+    });
+
     test('surgical update preserves unsupported panels, panels beyond maxPanels, collapsed rows, skipped variables, and hidden targets when patching edited panels', async () => {
       const saver = new DashboardSaver();
       const rawDashboard = {

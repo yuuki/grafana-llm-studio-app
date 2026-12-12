@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import {
   ALLOWED_QUERY_REF_IDS,
   AllowedUnit,
@@ -54,6 +55,7 @@ export interface NormalizedVariableSpec {
    * For custom variables: comma-separated options string.
    */
   query: string;
+  hasScopeMatcher?: boolean;
   labelName?: string;
   metricName?: string;
   options: string[];
@@ -220,16 +222,19 @@ function buildScopeMatcherExpr(scope?: ScopeFilter): string {
   }
   const labelName = (scope.labelName ?? '').trim();
   const labelValue = (scope.labelValue ?? '').trim();
-  if (!labelName || !labelValue || labelName === '__name__' || !VALID_SCOPE_LABEL_NAME.test(labelName)) {
+  if (!labelName && !labelValue) {
     return '';
+  }
+  if (!labelName || !labelValue || labelName === '__name__' || !VALID_SCOPE_LABEL_NAME.test(labelName)) {
+    throw new Error(t('studio.errors.invalidVariableScope'));
   }
   for (let i = 0; i < labelValue.length; i++) {
     const code = labelValue.charCodeAt(i);
     if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
-      return '';
+      throw new Error(t('studio.errors.invalidVariableScope'));
     }
   }
-  return `{${labelName}="${escapePromQLString(labelValue)}"}`;
+  return `{${labelName}=${JSON.stringify(labelValue)}}`;
 }
 
 function normalizeVariable(
@@ -257,6 +262,7 @@ function normalizeVariable(
       type: 'query',
       datasource: { ...dsRef },
       query,
+      hasScopeMatcher: Boolean(scopeMatcher),
       labelName: v.labelName,
       metricName: v.metricName,
       options: [],

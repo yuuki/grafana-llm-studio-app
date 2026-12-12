@@ -134,6 +134,7 @@
     "errors": {
       "initFailed": "Initialization failed (check allowed datasources and LLM mode in App Config): {{error}}",
       "scopeValuesFailed": "Failed to fetch scope values: {{error}}",
+      "invalidVariableScope": "The selected label or value is invalid for a scoped dashboard variable.",
       "scopeRequired": "Please select a datasource and enter a target scope value (e.g., checkout-api).",
       "metadataFailed": "Failed to fetch scoped metadata: {{error}}",
       "datasourceRequired": "Please select an allowlisted Prometheus datasource.",

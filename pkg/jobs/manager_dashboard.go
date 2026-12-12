@@ -31,7 +31,7 @@ func (m *Manager) Generate(ctx context.Context, owner Owner, in GenerateInput) (
 	if err := adapter.ValidateScopeFilter(in.Scope); err != nil {
 		return JobSnapshot{}, err
 	}
-	safeScope := prompt.SanitizeScope(in.Scope)
+	scope := query.NormalizeScope(in.Scope)
 	boundedCatalog := prompt.BoundCatalog(in.Catalog)
 
 	// Do NOT allocate a job or trigger map eviction for empty catalogs (prevents eviction DoS).
@@ -40,7 +40,7 @@ func (m *Manager) Generate(ctx context.Context, owner Owner, in GenerateInput) (
 			Status:            StatusInsufficientMetrics,
 			DatasourceUID:     dsUID,
 			QueryKind:         string(qKind),
-			Scope:             safeScope,
+			Scope:             scope,
 			MaxRepairAttempts: m.cfg.MaxRepairAttempts,
 			ErrorMessage:      "選択スコープに利用可能なメトリクス候補がありません。メトリクス名を捏造せず中断しました。",
 			UpdatedAt:         m.now().UTC(),
@@ -60,7 +60,7 @@ func (m *Manager) Generate(ctx context.Context, owner Owner, in GenerateInput) (
 		Owner:             owner,
 		DatasourceUID:     dsUID,
 		QueryKind:         qKind,
-		Scope:             cloneScope(safeScope),
+		Scope:             cloneScope(scope),
 		MaxRepairAttempts: m.cfg.MaxRepairAttempts,
 		KnownGauges:       extractGaugeNames(boundedCatalog),
 		SlotID:            slotID,
@@ -82,7 +82,7 @@ func (m *Manager) Generate(ctx context.Context, owner Owner, in GenerateInput) (
 
 	raw, meta, err := m.client.GenerateIR(opCtx, llm.GenerateRequest{
 		UserIntent:   in.UserIntent,
-		Scope:        cloneScope(safeScope),
+		Scope:        cloneScope(scope),
 		Catalog:      boundedCatalog,
 		MaxPanels:    m.cfg.MaxPanels,
 		QueryKind:    string(qKind),
@@ -114,7 +114,7 @@ func (m *Manager) Generate(ctx context.Context, owner Owner, in GenerateInput) (
 		adapter,
 		doc,
 		boundedCatalog,
-		safeScope,
+		scope,
 		ir.ValidateOptions{MaxPanels: m.cfg.MaxPanels},
 		query.ValidateOptions{RequireCatalogMatch: true},
 	)
@@ -155,7 +155,7 @@ func (m *Manager) ImportContext(ctx context.Context, owner Owner, in ImportInput
 	if err := ir.ValidateImportSource(in.ImportSource); err != nil {
 		return JobSnapshot{}, err
 	}
-	safeScope := prompt.SanitizeScope(in.Scope)
+	scope := query.NormalizeScope(in.Scope)
 	boundedCatalog := prompt.BoundCatalog(in.Catalog)
 
 	doc := in.Draft.Clone()
@@ -174,7 +174,7 @@ func (m *Manager) ImportContext(ctx context.Context, owner Owner, in ImportInput
 		adapter,
 		doc,
 		boundedCatalog,
-		safeScope,
+		scope,
 		ir.ValidateOptions{MaxPanels: m.cfg.MaxPanels},
 		query.ValidateOptions{RequireCatalogMatch: len(boundedCatalog) > 0},
 	)
@@ -193,7 +193,7 @@ func (m *Manager) ImportContext(ctx context.Context, owner Owner, in ImportInput
 		Owner:             owner,
 		DatasourceUID:     dsUID,
 		QueryKind:         qKind,
-		Scope:             cloneScope(safeScope),
+		Scope:             cloneScope(scope),
 		ImportSource:      cloneImportSource(in.ImportSource),
 		Draft:             doc,
 		Summary:           summary,

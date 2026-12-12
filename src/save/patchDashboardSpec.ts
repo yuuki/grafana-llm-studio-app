@@ -249,7 +249,14 @@ function patchPanelWithTypeChange(
   locator: ImportedPanelLocator,
   flags: PanelChangeFlags
 ): Record<string, unknown> {
-  const nextPanel = safeDeepClone(fresh);
+  // Keep common Grafana settings outside the IR, including panel-level query and time options.
+  const nextPanel = { ...safeDeepClone(rawPanel), ...fresh };
+  if (fresh.pluginVersion === undefined) {
+    delete nextPanel.pluginVersion;
+  }
+  if (flags.descChanged && !normPanel.description) {
+    delete nextPanel.description;
+  }
   if (typeof rawPanel.id === 'number') {
     nextPanel.id = rawPanel.id;
   }
@@ -416,6 +423,13 @@ function patchSingleRawPanel(
   return patched;
 }
 
+function needsScopedQuery(raw: Record<string, unknown>, variable: NormalizedVariableSpec): boolean {
+  return (
+    Boolean(variable.hasScopeMatcher) &&
+    (raw.query !== variable.query || (raw.definition !== undefined && raw.definition !== variable.query))
+  );
+}
+
 function patchVariableTypeSpecificFields(
   patched: Record<string, unknown>,
   fresh: Record<string, unknown>,
@@ -427,7 +441,14 @@ function patchVariableTypeSpecificFields(
     const queryChanged =
       (currentVar.labelName ?? '') !== (initialVar.labelName ?? '') ||
       (currentVar.metricName ?? '') !== (initialVar.metricName ?? '');
-    if (queryChanged) {
+    if (queryChanged || needsScopedQuery(patched, normVar)) {
+      if (patched.definition !== undefined) {
+        patched.definition = normVar.query;
+      }
+      patched.options = [];
+      if (!patched.refresh) {
+        patched.refresh = fresh.refresh;
+      }
       patched.query = normVar.query;
       if (normVar.datasource) {
         patched.datasource = { ...normVar.datasource };
@@ -723,22 +744,12 @@ function patchDashboardVariables(
     currentSpec.variables.map((v) => [v.name, v])
   );
 
-  const hasVariableChanges =
-    Object.keys(variableBindings).some((name) => {
-      const initV = initialVarByName.get(name);
-      const curV = currentVarByName.get(name);
-      return !curV || !initV || !variableIREqual(initV, curV);
-    }) || currentSpec.variables.some((v) => !(v.name in variableBindings));
-
-  if (!hasVariableChanges) {
-    return;
-  }
-
   const templatingObj: Record<string, unknown> = isRecord(patched.templating)
     ? safeDeepClone(patched.templating)
     : {};
   const rawVars: unknown[] = Array.isArray(templatingObj.list) ? [...templatingObj.list] : [];
   const varRemovals: number[] = [];
+  let changed = false;
 
   for (const [varName, origIdx] of Object.entries(variableBindings)) {
     if (origIdx < 0 || origIdx >= rawVars.length) {
@@ -748,14 +759,16 @@ function patchDashboardVariables(
     const currentVar = currentVarByName.get(varName);
     if (!currentVar) {
       varRemovals.push(origIdx);
-      continue;
-    }
-    if (!initialVar || variableIREqual(initialVar, currentVar)) {
+      changed = true;
       continue;
     }
     const normVar = normVarByName.get(varName);
     const existingRawVar = rawVars[origIdx];
-    if (normVar && isRecord(existingRawVar)) {
+    if (
+      initialVar && normVar && isRecord(existingRawVar) &&
+      (!variableIREqual(initialVar, currentVar) || needsScopedQuery(existingRawVar, normVar))
+    ) {
+      changed = true;
       rawVars[origIdx] = patchSingleRawVariable(existingRawVar, initialVar, currentVar, normVar);
     }
   }
@@ -767,9 +780,12 @@ function patchDashboardVariables(
   for (const addedVar of currentSpec.variables) {
     if (!(addedVar.name in variableBindings)) {
       rawVars.push(buildFoundationVariableObject(addedVar));
+      changed = true;
     }
   }
 
-  templatingObj.list = rawVars;
-  patched.templating = templatingObj;
+  if (changed) {
+    templatingObj.list = rawVars;
+    patched.templating = templatingObj;
+  }
 }

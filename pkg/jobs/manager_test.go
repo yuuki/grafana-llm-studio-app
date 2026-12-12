@@ -131,6 +131,30 @@ func TestManager_EmptyCatalogEvictionDoSBlocked(t *testing.T) {
 	}
 }
 
+func TestManager_KeepsExactScopeValue(t *testing.T) {
+	mgr := jobs.NewManager(&llm.MockClient{}, jobs.Config{AllowedDSUIDs: []string{"prom-main"}})
+	t.Cleanup(mgr.Close)
+	owner := jobs.Owner{OrgID: 1, UserLogin: "alice"}
+	scope := &ir.ScopeFilter{LabelName: "service", LabelValue: "checkout  api"}
+	snap, err := mgr.Generate(context.Background(), owner, jobs.GenerateInput{
+		DatasourceUID: "prom-main", Scope: scope, UserIntent: "requests", Catalog: testCatalog(),
+	})
+	if err != nil || snap.Scope == nil || *snap.Scope != *scope || snap.CurrentIR == nil {
+		t.Fatalf("expected generated draft with exact scope, got %+v, %v", snap, err)
+	}
+	other := &ir.ScopeFilter{LabelName: "service", LabelValue: "checkout api"}
+	_, err = mgr.Import(owner, jobs.ImportInput{DatasourceUID: "prom-main", Scope: other, Draft: *snap.CurrentIR})
+	if !errors.Is(err, promql.ErrScopeFilterMissing) {
+		t.Fatalf("expected import to reject a different literal scope, got %v", err)
+	}
+	_, err = mgr.Import(owner, jobs.ImportInput{DatasourceUID: "prom-main", Scope: &ir.ScopeFilter{
+		LabelName: strings.Repeat("x", 65), LabelValue: "checkout",
+	}, Draft: *snap.CurrentIR})
+	if !errors.Is(err, promql.ErrPolicyViolation) {
+		t.Fatalf("expected unsupported scope label to be rejected, got %v", err)
+	}
+}
+
 func TestManager_InvalidScopeAndRepairFieldTamperingBlocked(t *testing.T) {
 	// C-3: Oversized/injected scope label rejected.
 	mgr := jobs.NewManager(&llm.MockClient{}, jobs.Config{AllowedDSUIDs: []string{"prom-main"}})

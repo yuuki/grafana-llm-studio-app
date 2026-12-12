@@ -277,7 +277,7 @@ func LoadSettingsWithOptions(appSettings backend.AppInstanceSettings, opts LoadO
 		return Settings{}, err
 	}
 
-	token, redisPass, postgresPass, err := unwrapSettingsSecrets(appSettings.DecryptedSecureJSONData, js, rawGrafanaURL, trustedAppURL)
+	token, redisPass, postgresPass, err := unwrapSettingsSecrets(appSettings.DecryptedSecureJSONData, js, rawGrafanaURL, opts)
 	if err != nil {
 		return Settings{}, err
 	}
@@ -517,7 +517,8 @@ func validatePostgresSettings(js *JSONSettings, pinnedPostgresAddr string) error
 func unwrapSettingsSecrets(
 	decrypted map[string]string,
 	js JSONSettings,
-	rawGrafanaURL, trustedAppURL string,
+	rawGrafanaURL string,
+	opts LoadOptions,
 ) (string, string, string, error) {
 	if decrypted == nil {
 		return "", "", "", nil
@@ -527,7 +528,7 @@ func unwrapSettingsSecrets(
 	postgresPass := decrypted["postgresPassword"]
 
 	if token != "" {
-		unwrappedToken, err := unwrapBoundGrafanaToken(token, js.GrafanaURL, rawGrafanaURL, trustedAppURL)
+		unwrappedToken, err := unwrapBoundGrafanaToken(token, js.GrafanaURL, rawGrafanaURL, strings.TrimSpace(opts.TrustedGrafanaAppURL))
 		if err != nil {
 			return "", "", "", err
 		}
@@ -536,7 +537,7 @@ func unwrapSettingsSecrets(
 
 	if js.JobStoreBackend == JobStoreBackendRedis {
 		if redisPass != "" {
-			unwrappedPass, err := unwrapBoundRedisPassword(redisPass, js.RedisAddr, js.RedisTLS)
+			unwrappedPass, err := unwrapBoundRedisPassword(redisPass, js.RedisAddr, js.RedisTLS, strings.TrimSpace(opts.PinnedRedisAddr) != "")
 			if err != nil {
 				return "", "", "", err
 			}
@@ -561,9 +562,12 @@ func unwrapSettingsSecrets(
 	return token, redisPass, postgresPass, nil
 }
 
-func unwrapBoundRedisPassword(rawSecret, activeAddr string, activeTLS bool) (string, error) {
+func unwrapBoundRedisPassword(rawSecret, activeAddr string, activeTLS, addressPinned bool) (string, error) {
 	if !strings.HasPrefix(rawSecret, BoundRedisPasswordPrefix) {
-		return rawSecret, nil
+		if addressPinned && activeTLS {
+			return rawSecret, nil
+		}
+		return "", errors.New("stored redisPassword has no destination binding; re-enter it in App Config or pin LLMSTUDIO_REDIS_ADDR and enable Redis TLS")
 	}
 	var payload boundRedisPasswordPayload
 	if err := json.Unmarshal([]byte(strings.TrimPrefix(rawSecret, BoundRedisPasswordPrefix)), &payload); err != nil {
@@ -597,12 +601,14 @@ func unwrapBoundPostgresPassword(rawSecret, activeAddr, activeSSLMode string) (s
 }
 
 func unwrapBoundGrafanaToken(rawSecret, activeURL, rawConfiguredURL, trustedAppURL string) (string, error) {
-	if !strings.HasPrefix(rawSecret, BoundGrafanaTokenPrefix) {
-		return rawSecret, nil
-	}
+	// Legacy tokens have no saved destination. Apply the same restrictions as the default binding.
 	var payload boundGrafanaTokenPayload
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(rawSecret, BoundGrafanaTokenPrefix)), &payload); err != nil {
-		return "", errors.New("stored llmServiceAccountToken binding metadata is malformed; re-enter or reset llmServiceAccountToken")
+	if encoded, bound := strings.CutPrefix(rawSecret, BoundGrafanaTokenPrefix); bound {
+		if err := json.Unmarshal([]byte(encoded), &payload); err != nil {
+			return "", errors.New("stored llmServiceAccountToken binding metadata is malformed; re-enter or reset llmServiceAccountToken")
+		}
+	} else {
+		payload.Token = rawSecret
 	}
 	token := strings.TrimSpace(payload.Token)
 	if token == "" {
