@@ -68,6 +68,11 @@
     "webpack": "5.113.0",
     "webpack-cli": "7.3.1"
   },
+  "overrides": {
+    "@grafana/data": {
+      "dompurify": "3.5.1"
+    }
+  },
   "packageManager": "npm@11.20.0",
   "engines": {
     "node": ">=26 <27"
