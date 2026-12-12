@@ -26,6 +26,11 @@ linters:
     rules:
       - path: _test\.go
         linters: [gosec, errcheck, noctx]
+      # grafana-plugin-sdk-go deprecates PluginContext.OrgID in favour of
+      # Namespace. ADR-002 keys job ownership on (OrgID, User.Login), and
+      # Grafana 12.4 and 13.3 still set OrgID; moving to Namespace needs an ADR.
+      - linters: [staticcheck]
+        text: 'SA1019: .*PluginContext\)\.OrgID is deprecated'
     paths:
       # `npm ci` installs a Go package (flatted) under node_modules, which
       # `./...` would otherwise pick up.
