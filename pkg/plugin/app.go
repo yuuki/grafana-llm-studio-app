@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend/instancemgmt"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/resource/httpadapter"
+	"github.com/grafana/grafana-plugin-sdk-go/config"
 	"github.com/yuuki/grafana-llm-studio-app/pkg/ir"
 	"github.com/yuuki/grafana-llm-studio-app/pkg/jobs"
 	"github.com/yuuki/grafana-llm-studio-app/pkg/llm"
@@ -45,7 +46,7 @@ type App struct {
 func NewApp(ctx context.Context, appSettings backend.AppInstanceSettings) (instancemgmt.Instance, error) {
 	var trustedAppURL string
 	var managedSecret string
-	if cfg := backend.GrafanaConfigFromContext(ctx); cfg != nil {
+	if cfg := config.GrafanaConfigFromContext(ctx); cfg != nil {
 		if appURL, err := cfg.AppURL(); err == nil {
 			trustedAppURL = strings.TrimSpace(appURL)
 		}
