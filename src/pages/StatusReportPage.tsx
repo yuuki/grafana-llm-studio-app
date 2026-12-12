@@ -44,7 +44,7 @@ export const StatusReportPage: React.FC = () => {
           t={t}
           publicCfg={wf.publicCfg}
           busyState={wf.busyState}
-          dashboards={wf.dashboards}
+          key={currentOrgId}
           selectedDashboardUid={wf.selectedDashboardUid}
           onSelectDashboard={wf.setSelectedDashboardUid}
           allowedDatasources={wf.allowedDatasources}
@@ -70,12 +70,35 @@ export const StatusReportPage: React.FC = () => {
           onCancel={wf.handleCancel}
         />
 
+        {wf.collectedPayload && (
+          <div role="status">
+            {t('report.evidence.snapshot', {
+              time: new Date(wf.collectedPayload.evidence.collectedAt).toLocaleString(),
+              window: wf.collectedPayload.window,
+              baseline:
+                wf.collectedPayload.baselineMode === 'preceding'
+                  ? t('report.controls.baselinePreceding')
+                  : wf.collectedPayload.baselineMode === 'none'
+                    ? t('report.controls.baselineNone')
+                    : t('report.controls.baseline24h'),
+              dashboard:
+                wf.collectedPayload.dashboardContext?.title ?? t('report.controls.dashboardAlertsOnly'),
+              datasource: wf.collectedPayload.datasourceUid ?? '—',
+              scope: wf.collectedPayload.scope
+                ? wf.collectedPayload.scope.labelName + '=' + wf.collectedPayload.scope.labelValue
+                : t('studio.edit.unscoped'),
+            })}
+            {wf.stale && <Alert severity="warning" title={t('report.evidence.stale')} />}
+          </div>
+        )}
         {isBusy && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} data-testid="report-progress">
             <Spinner />
             <span>
               {stageText ??
-                (wf.busyState === 'collecting' ? t('report.controls.collecting') : t('report.controls.analyzing'))}
+                (wf.busyState === 'collecting'
+                  ? t('report.controls.collecting')
+                  : t('report.controls.analyzing'))}
             </span>
           </div>
         )}

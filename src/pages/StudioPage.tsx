@@ -1,4 +1,6 @@
+import { css } from '@emotion/css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button } from '@grafana/ui';
 import { config, locationService } from '@grafana/runtime';
 import { extractApiError } from '../api/studioClient';
 import { DatasourceScopeSelector } from '../components/Studio/DatasourceScopeSelector';
@@ -28,6 +30,7 @@ export const StudioPage: React.FC = () => {
   const { t, locale } = useStudioTranslation();
   const currentOrgId = config.bootData?.user?.orgId ?? 1;
 
+  const [expanded, setExpanded] = useState(false);
   const [publicCfg, setPublicCfg] = useState<PublicConfig | null>(null);
   const [allowedDatasources, setAllowedDatasources] = useState<AllowedDatasourceOption[]>([]);
   const [selectedDsUid, setSelectedDsUid] = useState<string>('');
@@ -74,9 +77,6 @@ export const StudioPage: React.FC = () => {
 
   const reconcileEditPanelId = useCallback((nextJob: JobSnapshot) => {
     setEditPanelId((prev) => {
-      if (prev === '__new__') {
-        return '';
-      }
       if (prev && nextJob.currentIR && !nextJob.currentIR.panels.some((p) => p.id === prev)) {
         return '';
       }
@@ -92,6 +92,15 @@ export const StudioPage: React.FC = () => {
     setUiError,
     t,
   });
+
+  const scopeValue = metadata.scopeLabelValue.trim();
+  const scopeMismatch = Boolean(
+    job?.currentIR &&
+    (job.scope
+      ? job.scope.labelName !== metadata.scopeLabelName || job.scope.labelValue !== scopeValue
+      : scopeValue)
+  );
+  const canEdit = metadata.isCatalogFresh && !scopeMismatch;
 
   const validation = useStudioValidationPreview({
     job,
@@ -124,7 +133,6 @@ export const StudioPage: React.FC = () => {
     busyState,
     setBusyState,
     abortRef,
-    metadataAbortRef,
     contextSeqRef,
     jobOpSeqRef,
     latestImportMetaRef,
@@ -143,7 +151,7 @@ export const StudioPage: React.FC = () => {
     activeDialect,
     publicCfg,
     catalog: metadata.catalog,
-    isCatalogFresh: metadata.isCatalogFresh,
+    isCatalogFresh: canEdit,
     scopeLabelName: metadata.scopeLabelName,
     scopeLabelValue: metadata.scopeLabelValue,
     syntaxErrors: validation.syntaxErrors,
@@ -183,6 +191,7 @@ export const StudioPage: React.FC = () => {
     resetJobWorkflow();
     setJob(null);
     setHandoffFromReport(false);
+    setExpanded(false);
     setEditPanelId('');
     setUiError(null);
     setBusyState('idle');
@@ -287,7 +296,39 @@ export const StudioPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentOrgId]);
 
+  const confirmDiscard = () =>
+    !job?.currentIR ||
+    importSave.savedResult?.revision === job.currentIR.revision ||
+    window.confirm(t('studio.edit.discard'));
+  const startOver = () => {
+    if (!confirmDiscard()) {
+      return;
+    }
+    setJob(null);
+    setEditPanelId('');
+    resetJobWorkflow();
+    setHandoffFromReport(false);
+    resetImportAndSave();
+    clearPreviewAndValidation();
+    validation.setRightTab('preview');
+    setUiError(null);
+  };
+
+  let promptHint = '';
+  if (!selectedDsUid) {
+    promptHint = t('studio.errors.datasourceRequired');
+  } else if (!scopeValue) {
+    promptHint = job?.importSource ? t('studio.edit.importScope') : t('studio.errors.scopeRequired');
+  } else if (!scopeMismatch && !metadata.loadingCatalog) {
+    if (!metadata.isCatalogFresh) {
+      promptHint = t('studio.errors.catalogRequired');
+    } else if (!jobWorkflow.promptText.trim()) {
+      promptHint = t('studio.prompt.required');
+    }
+  }
+
   const canSave =
+    !scopeMismatch &&
     Boolean(validation.previewSpec) &&
     Boolean(validation.previewMeta) &&
     Boolean(job?.currentIR) &&
@@ -297,7 +338,17 @@ export const StudioPage: React.FC = () => {
     busyState === 'idle';
 
   return (
-    <div data-testid="studio-page" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16 }}>
+    <div
+      data-testid="studio-page"
+      style={{
+        containerType: 'inline-size',
+        overflowWrap: 'anywhere',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+        padding: 16,
+      }}
+    >
       <StudioAlertsBanner
         t={t}
         publicCfg={publicCfg}
@@ -308,14 +359,23 @@ export const StudioPage: React.FC = () => {
         savedResult={importSave.savedResult}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '420px 1fr', gap: 16, alignItems: 'start' }}>
+      <div
+        className={css({
+          display: 'grid',
+          gridTemplateColumns: expanded ? 'minmax(0, 1fr)' : 'minmax(320px, 36%) minmax(0, 1fr)',
+          gap: 16,
+          alignItems: 'start',
+          '@container (max-width: 940px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+          '& > div': { minWidth: 0 },
+        })}
+      >
         {/* Left Pane: Scope, Optional Safe Import, Chat, Status, Diff, Validation, Save/Export */}
         <div
           style={{
-            display: 'flex',
+            display: expanded ? 'none' : 'flex',
             flexDirection: 'column',
             gap: 12,
-            border: '1px solid #2c3235',
+            border: '1px solid color-mix(in srgb, currentColor 25%, transparent)',
             borderRadius: 6,
             padding: 12,
           }}
@@ -326,13 +386,18 @@ export const StudioPage: React.FC = () => {
             t={t}
             allowedDatasources={allowedDatasources}
             selectedDsUid={selectedDsUid}
-            onSelectDatasource={setSelectedDsUid}
+            disabled={busyState !== 'idle'}
+            onSelectDatasource={(uid) => {
+              if (uid !== selectedDsUid && confirmDiscard()) {
+                setSelectedDsUid(uid);
+              }
+            }}
             selectedDatasource={selectedDatasource}
             activeDialect={activeDialect}
             scopeLabelName={metadata.scopeLabelName}
-            onSelectScopeLabelName={metadata.setScopeLabelName}
+            onSelectScopeLabelName={metadata.changeName}
             scopeLabelValue={metadata.scopeLabelValue}
-            onChangeScopeLabelValue={metadata.setScopeLabelValue}
+            onChangeScopeLabelValue={metadata.changeValue}
             scopeLabelValues={metadata.scopeLabelValues}
             loadingCatalog={metadata.loadingCatalog}
             catalogCount={metadata.catalog.length}
@@ -351,13 +416,39 @@ export const StudioPage: React.FC = () => {
             onToggleImportPanel={() => importSave.setShowImportPanel((prev) => !prev)}
             importUid={importSave.importUid}
             onChangeImportUid={importSave.setImportUid}
-            existingDashboards={importSave.existingDashboards}
             importReport={importSave.importReport}
-            onListExistingDashboards={importSave.handleListExistingDashboards}
-            onImportExistingDashboard={importSave.handleImportExistingDashboard}
+            importReady={!scopeValue || metadata.isCatalogFresh}
+            onImportExistingDashboard={() => {
+              if (confirmDiscard()) {
+                void importSave.handleImportExistingDashboard().then((imported) => {
+                  if (imported) {
+                    jobWorkflow.resetJobWorkflow();
+                    jobWorkflow.setPromptText('');
+                    setEditPanelId('');
+                  }
+                });
+              }
+            }}
           />
 
+          {job?.currentIR && (
+            <>
+              <strong>
+                {t('studio.edit.boundScope', {
+                  scope: job.scope
+                    ? job.scope.labelName + '=' + job.scope.labelValue
+                    : t('studio.edit.unscoped'),
+                })}
+              </strong>
+              <Button variant="secondary" disabled={busyState !== 'idle'} onClick={startOver}>
+                {t('studio.edit.newDraft')}
+              </Button>
+            </>
+          )}
+          {scopeMismatch && <Alert severity="warning" title={t('studio.edit.mismatch')} />}
           <PromptAndActionsSection
+            previousPrompt={jobWorkflow.previousPrompt}
+            hint={promptHint}
             t={t}
             job={job}
             editPanelId={editPanelId}
@@ -365,7 +456,7 @@ export const StudioPage: React.FC = () => {
             promptText={jobWorkflow.promptText}
             onChangePromptText={jobWorkflow.setPromptText}
             busyState={busyState}
-            isCatalogFresh={metadata.isCatalogFresh}
+            isCatalogFresh={canEdit}
             canCancel={jobWorkflow.canCancel}
             liveStage={jobWorkflow.liveStage}
             sseFallbackNotice={jobWorkflow.sseFallbackNotice}
@@ -383,7 +474,7 @@ export const StudioPage: React.FC = () => {
               syntaxErrorCount={validation.syntaxErrors.length}
               job={job}
               busyState={busyState}
-              isCatalogFresh={metadata.isCatalogFresh}
+              isCatalogFresh={canEdit}
               onRepairSyntaxErrors={jobWorkflow.handleRepairSyntaxErrors}
             />
           )}
@@ -398,6 +489,7 @@ export const StudioPage: React.FC = () => {
               canOptInUpdate={importSave.canOptInUpdate}
               optInUpdateExisting={importSave.optInUpdateExisting}
               onChangeOptInUpdateExisting={importSave.setOptInUpdateExisting}
+              scopeMismatch={scopeMismatch}
               canSave={canSave}
               busyState={busyState}
               onSaveDashboard={importSave.handleSaveDashboard}
@@ -408,11 +500,13 @@ export const StudioPage: React.FC = () => {
 
         {/* Right Pane: Explicit Validation Trigger + Mounted Scenes Preview / IR / Foundation JSON */}
         <StudioPreviewPane
+          expanded={expanded}
+          onToggleExpanded={() => setExpanded(!expanded)}
           t={t}
           rightTab={validation.rightTab}
           onChangeRightTab={validation.setRightTab}
           job={job}
-          selectedDatasource={selectedDatasource}
+          selectedDatasource={scopeMismatch ? null : selectedDatasource}
           busyState={busyState}
           previewScene={validation.previewScene}
           foundationJsonPreview={validation.foundationJsonPreview}

@@ -5,11 +5,7 @@ import { analyzeStatus, extractApiError } from '../api/studioClient';
 import { ReportBusyState } from '../components/StatusReport/ReportControlsPanel';
 import { AllowedDatasourceOption, loadPublicConfigAndDatasources } from '../datasource/allowlist';
 import { getActiveLocale, TranslationKey } from '../i18n';
-import {
-  ExistingDashboardSummary,
-  fetchExistingDashboardByUid,
-  listExistingDashboards,
-} from '../import/importDashboard';
+import { fetchExistingDashboardByUid } from '../import/importDashboard';
 import {
   AnalyzeStatusPayload,
   BaselineMode,
@@ -57,7 +53,8 @@ async function collectDashboardReportEvidence(
   windowVal: ReportWindow,
   baselineMode: BaselineMode,
   warnings: CollectionWarningItem[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  translate: TranslateFn
 ): Promise<DashboardReportEvidence> {
   const fetched = await fetchExistingDashboardByUid(selectedDashboardUid, signal);
   const extracted = extractDashboardReportQueries(fetched.rawDashboard, {
@@ -73,7 +70,7 @@ async function collectDashboardReportEvidence(
   if (extracted.panels.length === 0) {
     appendBoundedWarning(warnings, {
       code: 'dashboard_no_panels',
-      message: `No allowlisted Prometheus/VictoriaMetrics panels could be extracted from "${extracted.dashboardTitle}".`,
+      message: translate('report.evidence.noPanels', { title: extracted.dashboardTitle }),
     });
     return {
       metrics: [],
@@ -149,7 +146,6 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
   const [publicCfg, setPublicCfg] = useState<PublicConfig | null>(null);
   const [allowedDatasources, setAllowedDatasources] = useState<AllowedDatasourceOption[]>([]);
   const [selectedDsUid, setSelectedDsUid] = useState<string>('');
-  const [dashboards, setDashboards] = useState<ExistingDashboardSummary[]>([]);
   const [selectedDashboardUid, setSelectedDashboardUid] = useState<string>('');
 
   const [scopeLabelName, setScopeLabelName] = useState<string>('service');
@@ -166,6 +162,11 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
   const [pendingPayload, setPendingPayload] = useState<AnalyzeStatusPayload | null>(null);
   const [collectedPayload, setCollectedPayload] = useState<AnalyzeStatusPayload | null>(null);
   const [redactionCount, setRedactionCount] = useState<number>(0);
+  const [stale, setStale] = useState(false);
+  const invalidateCollection = () => {
+    setPendingPayload(null);
+    setStale(true);
+  };
   const [job, setJob] = useState<JobSnapshot | null>(null);
   const [highlightedEvidenceId, setHighlightedEvidenceId] = useState<string | null>(null);
   const [uiError, setUiError] = useState<string | null>(null);
@@ -204,7 +205,6 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
       resetReportState();
       if (orgChanged) {
         setPublicCfg(null);
-        setDashboards([]);
         setSelectedDashboardUid('');
         setScopeLabelValue('');
         setUserFocus('');
@@ -219,13 +219,15 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     };
   }, []);
 
-  // Load public config, allowlisted datasources, and searchable dashboards.
+  // Load public config and allowlisted datasources.
   useEffect(() => {
     let active = true;
     const ctrl = new AbortController();
     (async () => {
       try {
-        const { publicConfig: cfg, datasources: filtered } = await loadPublicConfigAndDatasources(ctrl.signal);
+        const { publicConfig: cfg, datasources: filtered } = await loadPublicConfigAndDatasources(
+          ctrl.signal
+        );
         if (!active) {
           return;
         }
@@ -239,18 +241,6 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
           setUiError(t('report.errors.loadConfigFailed', { message: extractApiError(err) }));
         }
         return;
-      }
-
-      try {
-        const list = await listExistingDashboards(50, ctrl.signal);
-        if (active) {
-          setDashboards(list);
-        }
-      } catch {
-        // Non-fatal: alerts-only mode remains usable even without dashboard search access.
-        if (active) {
-          setDashboards([]);
-        }
       }
     })();
     return () => {
@@ -323,6 +313,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
+    setStale(false);
     setBusyState('collecting');
     setLiveStage(null);
     setUiError(null);
@@ -351,7 +342,8 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
             windowVal,
             baselineMode,
             warnings,
-            ctrl.signal
+            ctrl.signal,
+            t
           )
         : {
             metrics: [] as AnalyzeStatusPayload['evidence']['metrics'],
@@ -488,10 +480,10 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
       window: snapWindow,
       baselineMode: snapBaseline,
       dashboardTitle: collectedPayload?.dashboardContext?.title,
-      datasourceUid: collectedPayload?.datasourceUid || selectedDsUid || undefined,
+      datasourceUid: collectedPayload?.datasourceUid,
       scopeText: snapScope ? `${snapScope.labelName}=${snapScope.labelValue}` : undefined,
     });
-  }, [baselineMode, collectedPayload, job, report, reportLanguage, selectedDsUid, windowVal]);
+  }, [baselineMode, collectedPayload, job, report, reportLanguage, windowVal]);
 
   const handleCopyMarkdown = useCallback(async () => {
     const md = buildMarkdown();
@@ -529,7 +521,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     }
     const params = new URLSearchParams();
     const handoffDs = collectedPayload?.datasourceUid || selectedDsUid;
-    const handoffScope = collectedPayload?.scope ?? activeScope;
+    const handoffScope = collectedPayload?.scope;
     if (handoffDs) {
       params.set('datasource', handoffDs);
     }
@@ -539,7 +531,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     }
     params.set('intent', report.suggestedInvestigationIntent);
     locationService.push(`/a/yuuki-llmstudio-app?${params.toString()}`);
-  }, [activeScope, collectedPayload, report, selectedDsUid]);
+  }, [collectedPayload, report, selectedDsUid]);
 
   return {
     publicCfg,
@@ -547,48 +539,47 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     selectedDsUid,
     setSelectedDsUid: (uid: string) => {
       setSelectedDsUid(uid);
-      setPendingPayload(null);
+      invalidateCollection();
     },
-    dashboards,
     selectedDashboardUid,
     setSelectedDashboardUid: (uid: string) => {
       setSelectedDashboardUid(uid);
-      setPendingPayload(null);
+      invalidateCollection();
     },
     scopeLabelName,
     setScopeLabelName: (val: string) => {
       setScopeLabelName(val);
-      setPendingPayload(null);
+      invalidateCollection();
     },
     scopeLabelValue,
     setScopeLabelValue: (val: string) => {
       setScopeLabelValue(val);
-      setPendingPayload(null);
+      invalidateCollection();
     },
     windowVal,
     setWindowVal: (val: ReportWindow) => {
       setWindowVal(val);
-      setPendingPayload(null);
+      invalidateCollection();
     },
     baselineMode,
     setBaselineMode: (val: BaselineMode) => {
       setBaselineMode(val);
-      setPendingPayload(null);
+      invalidateCollection();
     },
     reportLanguage,
     setReportLanguage: (val: ReportLanguage) => {
       setReportLanguage(val);
-      setPendingPayload(null);
+      invalidateCollection();
     },
     userFocus,
     setUserFocus: (val: string) => {
       setUserFocus(val);
-      setPendingPayload(null);
+      invalidateCollection();
     },
     includeOrgCritical,
     setIncludeOrgCritical: (checked: boolean) => {
       setIncludeOrgCritical(checked);
-      setPendingPayload(null);
+      invalidateCollection();
     },
     previewBeforeSend,
     setPreviewBeforeSend,
@@ -596,6 +587,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     liveStage,
     pendingPayload,
     collectedPayload,
+    stale: Boolean(stale && collectedPayload),
     redactionCount,
     report,
     highlightedEvidenceId,

@@ -104,8 +104,12 @@ To connect directly to an **OpenAI or OpenAI-compatible API** via `grafana-llm-a
 
 1. Open Grafana at `http://localhost:3000` (default dev credentials are in `deploy/.env`).
 2. Navigate to **LLM Dashboard Studio** (`/a/yuuki-llmstudio-app`).
-3. Select datasource **`Prometheus Main (prom-main)`**, enter scope `service = checkout-api`, and click **Fetch Scoped Metrics**.
-4. Enter a prompt, generate a draft, click **Validate & Preview** (runs bounded dry-run queries before mounting Scenes), test a partial panel edit or undo, and save as a new dashboard or export the Foundation SDK JSON.
+3. Select datasource **`Prometheus Main (prom-main)`**, enter `service = checkout-api`, and wait for the metric count. Use **Fetch Scoped Metrics** to retry or to confirm a scope received from Reports.
+4. Enter a prompt, generate a draft, click **Validate & Preview** (runs bounded dry-run queries before mounting Scenes), test a partial panel edit or undo, and save as a new dashboard or export the Grafana JSON. After an edit, run **Validate & Preview** again. **Last request** lets you reuse the previous prompt. Use **New draft** to change the draft scope.
+
+Use the dashboard search field and page controls to find imports or report targets. For scoped edits of an existing dashboard, load the desired metrics before importing. **Expand view** hides the editor without restarting the preview.
+
+In Reports, only panels with queries on the selected datasource are eligible. With a scope, each explicit vector selector must match its exact label value. Unsupported syntax (including some MetricsQL extensions), broad regexes and unverified queries are skipped and reported. Check collection warnings and the timestamp before investigating. Changing settings leaves the previous report and its original investigation context visible until you run another analysis.
 
 ## Production Deployment
 

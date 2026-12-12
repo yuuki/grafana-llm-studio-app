@@ -101,6 +101,7 @@ export function useStudioValidationPreview({
   const [validationResults, setValidationResults] = useState<PanelValidationResult[]>([]);
   const [previewSpec, setPreviewSpec] = useState<NormalizedDashboardSpec | null>(null);
   const [previewScene, setPreviewScene] = useState<EmbeddedScene | null>(null);
+  const [resultsMeta, setResultsMeta] = useState<PreviewMeta | null>(null);
   const [previewMeta, setPreviewMeta] = useState<PreviewMeta | null>(null);
   const [rightTab, setRightTab] = useState<StudioRightTab>('preview');
 
@@ -184,6 +185,7 @@ export function useStudioValidationPreview({
         mergedResults,
         panelHashMap
       );
+      setResultsMeta({ jobId: targetJobId, revision: targetRevision });
       setValidationResults(mergedResults);
 
       const hasBlockingErrors = mergedResults.some((r) => BLOCKING_CATEGORIES.has(r.category));
@@ -212,15 +214,13 @@ export function useStudioValidationPreview({
     }
   };
 
-  const syntaxErrors = useMemo(
-    () => validationResults.filter((r) => r.category === 'syntax_error'),
-    [validationResults]
-  );
-
-  const hasBlockingValidationErrors = useMemo(
-    () => validationResults.some((r) => BLOCKING_CATEGORIES.has(r.category)),
-    [validationResults]
-  );
+  // Keep previous results private for hash-based reuse, never render them on another revision.
+  const currentResults =
+    resultsMeta?.jobId === job?.jobId && resultsMeta?.revision === job?.currentIR?.revision
+      ? validationResults
+      : [];
+  const syntaxErrors = currentResults.filter((r) => r.category === 'syntax_error');
+  const hasBlockingValidationErrors = currentResults.some((r) => BLOCKING_CATEGORIES.has(r.category));
 
   const currentIR = job?.currentIR;
   const jobScope = job?.scope;
@@ -238,10 +238,13 @@ export function useStudioValidationPreview({
   }, [currentIR, jobScope, selectedDatasource, maxPanels]);
 
   return {
-    validationResults,
+    validationResults: currentResults,
     setValidationResults,
     previewSpec,
-    previewScene,
+    previewScene:
+      previewMeta?.jobId === job?.jobId && previewMeta?.revision === currentIR?.revision
+        ? previewScene
+        : null,
     previewMeta,
     rightTab,
     setRightTab,

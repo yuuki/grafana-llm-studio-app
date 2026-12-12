@@ -1,4 +1,6 @@
 import { getDataSourceSrv } from '@grafana/runtime';
+import { parser } from '@prometheus-io/lezer-promql';
+import { t } from '../i18n';
 import { REPORT_MAX_PANELS } from '../ir/reportTypes';
 import type { ScopeFilter } from '../ir/types';
 
@@ -56,7 +58,8 @@ const BUILTIN_VAR_NAMES = new Set([
 
 const GENERIC_PROM_DS_VAR_RE = /^\$(?:\{)?(DS_[A-Za-z0-9_]+|datasource|prometheus)(?:\})?$/i;
 const ANY_VAR_TOKEN_RE = /^\$(?:\{)?([a-zA-Z_][a-zA-Z0-9_]*)(?:\})?$/;
-const NON_PROM_DS_NAME_RE = /(loki|tempo|jaeger|zipkin|elastic|opensearch|postgres|mysql|mssql|clickhouse|cloudwatch|influx|graphite|bigquery|datadog|splunk|azure|stackdriver|cloudmonitoring|sql)/i;
+const NON_PROM_DS_NAME_RE =
+  /(loki|tempo|jaeger|zipkin|elastic|opensearch|postgres|mysql|mssql|clickhouse|cloudwatch|influx|graphite|bigquery|datadog|splunk|azure|stackdriver|cloudmonitoring|sql)/i;
 const VAR_REF_PATTERN =
   /\$\{([a-zA-Z_][a-zA-Z0-9_]*)(?::([a-zA-Z]+))?\}|\$([a-zA-Z_][a-zA-Z0-9_]*)|\[\[([a-zA-Z_][a-zA-Z0-9_]*)(?::([a-zA-Z]+))?\]\]/g;
 const PRIORITY_TITLE_RE =
@@ -208,8 +211,52 @@ function resolveExprVariables(
   return { resolved, unresolved };
 }
 
+// Conservative report filter only. Never rewrite queries or evaluate dashboard regexes.
+// Parse Grafana duration placeholders as literals without changing the executed expression.
+function matchesReportScope(expr: string, scope: ScopeFilter): boolean {
+  const input = expr.replace(
+    /\$(?:\{__(?:rate_interval|interval|range)\}|__(?:rate_interval|interval|range)\b)/g,
+    '5m'
+  );
+  let selectors = 0;
+  let valid = true;
+  parser.parse(input).iterate({
+    enter(node) {
+      if (node.type.isError) {
+        valid = false;
+      }
+      if (node.name !== 'VectorSelector') {
+        return;
+      }
+      selectors++;
+      const labels = node.node.getChild('LabelMatchers')?.getChildren('UnquotedLabelMatcher') ?? [];
+      let matched = false;
+      for (const label of labels) {
+        const name = label.getChild('LabelName');
+        const op = label.getChild('MatchOp');
+        const value = label.getChild('StringLiteral');
+        if (!name || !op || !value || input.slice(name.from, name.to) !== scope.labelName) {
+          continue;
+        }
+        const operator = input.slice(op.from, op.to);
+        const expected = operator === '=~' ? escapeRegexLiteral(scope.labelValue) : scope.labelValue;
+        if (
+          (operator !== '=' && operator !== '=~') ||
+          input.slice(value.from, value.to) !== '"' + escapePromQLString(expected) + '"'
+        ) {
+          valid = false;
+        }
+        matched = true;
+      }
+      valid = valid && matched;
+    },
+  });
+  return valid && selectors > 0;
+}
+
 function extractRawThresholds(panel: Record<string, unknown>): RawPanelThresholds | undefined {
-  const fc = panel.fieldConfig as { defaults?: { thresholds?: { mode?: unknown; steps?: unknown[] } } } | undefined;
+  const fc = panel.fieldConfig as
+    { defaults?: { thresholds?: { mode?: unknown; steps?: unknown[] } } } | undefined;
   const th = fc?.defaults?.thresholds;
   if (!th || !Array.isArray(th.steps) || th.steps.length === 0) {
     return undefined;
@@ -286,7 +333,7 @@ function resolveCandidateDatasourceUid(
       return trimmed;
     }
     return isCompatibleDatasourceVar(trimmed, promDatasourceVars, nonPromDatasourceVars)
-      ? selectedDatasourceUid ?? ''
+      ? (selectedDatasourceUid ?? '')
       : null;
   }
   if (typeof raw === 'object') {
@@ -301,7 +348,7 @@ function resolveCandidateDatasourceUid(
     }
     if (ANY_VAR_TOKEN_RE.test(uidStr)) {
       return isCompatibleDatasourceVar(uidStr, promDatasourceVars, nonPromDatasourceVars, explicitType)
-        ? selectedDatasourceUid ?? ''
+        ? (selectedDatasourceUid ?? '')
         : null;
     }
     return uidStr;
@@ -363,10 +410,11 @@ export function extractDashboardReportQueries(
   const maxPanels = Math.max(1, Math.min(options.maxPanels ?? REPORT_MAX_PANELS, REPORT_MAX_PANELS));
   const allowSet = new Set(options.allowedDatasourceUids);
   const rawPanels = collectRawPanels(rawDashboard);
-  const { values: varValues, promDatasourceVars, nonPromDatasourceVars } = extractDashboardVariables(
-    rawDashboard,
-    options.scope
-  );
+  const {
+    values: varValues,
+    promDatasourceVars,
+    nonPromDatasourceVars,
+  } = extractDashboardVariables(rawDashboard, options.scope);
   const warnings: string[] = [];
 
   interface ScoredPanel {
@@ -377,6 +425,7 @@ export function extractDashboardReportQueries(
 
   const scored: ScoredPanel[] = [];
   let skippedPanelCount = 0;
+  let outsideSelection = 0;
 
   rawPanels.forEach((p, idx) => {
     const title =
@@ -410,8 +459,16 @@ export function extractDashboardReportQueries(
       if (!ds) {
         continue;
       }
+      if (options.selectedDatasourceUid && ds.uid !== options.selectedDatasourceUid) {
+        outsideSelection++;
+        continue;
+      }
       const { resolved, unresolved } = resolveExprVariables(expr, varValues);
       if (unresolved.length > 0) {
+        continue;
+      }
+      if (options.scope && !matchesReportScope(resolved, options.scope)) {
+        outsideSelection++;
         continue;
       }
       const refId =
@@ -433,7 +490,9 @@ export function extractDashboardReportQueries(
 
     const fc = p.fieldConfig as { defaults?: { unit?: unknown } } | undefined;
     const unit =
-      typeof fc?.defaults?.unit === 'string' && fc.defaults.unit.trim() !== '' ? fc.defaults.unit.trim() : undefined;
+      typeof fc?.defaults?.unit === 'string' && fc.defaults.unit.trim() !== ''
+        ? fc.defaults.unit.trim()
+        : undefined;
     const thresholds = extractRawThresholds(p);
 
     let score = 0;
@@ -467,13 +526,14 @@ export function extractDashboardReportQueries(
     return a.originalIndex - b.originalIndex;
   });
 
+  if (outsideSelection) {
+    warnings.push(t('report.evidence.excluded', { total: outsideSelection }));
+  }
   if (scored.length > maxPanels) {
-    warnings.push(`Analyzed top ${maxPanels} prioritized panels out of ${scored.length} compatible panels.`);
+    warnings.push(t('report.evidence.limit', { max: maxPanels, total: scored.length }));
   }
   if (skippedPanelCount > 0) {
-    warnings.push(
-      `Skipped ${skippedPanelCount} panel(s) due to non-allowlisted datasources, unresolved variables, or non-Prometheus queries.`
-    );
+    warnings.push(t('report.evidence.skipped', { total: skippedPanelCount }));
   }
 
   return {

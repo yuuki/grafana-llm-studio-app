@@ -11,9 +11,23 @@ export interface JobStatusCardProps {
 export const JobStatusCard: React.FC<JobStatusCardProps> = ({ t, job }) => (
   <div
     data-testid="studio-job-status"
-    style={{ borderTop: '1px solid #2c3235', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}
+    style={{
+      borderTop: '1px solid color-mix(in srgb, currentColor 25%, transparent)',
+      paddingTop: 10,
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 6,
+    }}
   >
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 8,
+        justifyContent: 'space-between',
+        alignItems: 'center',
+      }}
+    >
       <span>
         {t('studio.job.statusLabel')}{' '}
         <Badge text={job.status} color={job.status === 'failed' ? 'red' : 'blue'} />
@@ -25,14 +39,14 @@ export const JobStatusCard: React.FC<JobStatusCardProps> = ({ t, job }) => (
       )}
     </div>
     {job.currentIR?.variables && job.currentIR.variables.length > 0 && (
-      <div data-testid="studio-ir-variables" style={{ fontSize: 12, color: '#9fa7b3' }}>
+      <div data-testid="studio-ir-variables" style={{ fontSize: 12 }}>
         {t('studio.job.variablesLabel')}{' '}
         {job.currentIR.variables.map((v) => `$${v.name} (${v.type})`).join(', ')}
       </div>
     )}
     {job.summary && <div style={{ fontSize: 13 }}>{job.summary}</div>}
     {job.warnings && job.warnings.length > 0 && (
-      <div data-testid="studio-job-warnings" style={{ fontSize: 12, color: '#ff9830' }}>
+      <div data-testid="studio-job-warnings" style={{ fontSize: 12, fontWeight: 600 }}>
         <strong>{t('studio.job.warningsLabel')}</strong> {job.warnings.join(' / ')}
       </div>
     )}
@@ -54,7 +68,7 @@ export const JobStatusCard: React.FC<JobStatusCardProps> = ({ t, job }) => (
         </ul>
       </div>
     )}
-    <div style={{ fontSize: 12, color: '#9fa7b3' }}>
+    <div style={{ fontSize: 12 }}>
       {t('studio.job.repairBudget', {
         used: job.repairAttemptsUsed,
         max: job.maxRepairAttempts,

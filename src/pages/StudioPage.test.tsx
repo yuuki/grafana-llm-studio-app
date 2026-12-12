@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DEFAULT_LOCALE, setStudioLocale, SUPPORTED_LOCALES, t } from '../i18n';
+import { fetchScopedMetricCatalog } from '../datasource/metadata';
 import { computeQueryHash } from '../ir/types';
 import { StudioPage } from './StudioPage';
 
@@ -26,7 +27,7 @@ jest.mock('../spec/toScene', () => ({
 }));
 
 const mockFetchPublicConfig = jest.fn(async (..._args: unknown[]) => ({
-  allowedDatasourceUids: ['prom-main'],
+  allowedDatasourceUids: ['prom-main', 'alt'],
   llmMode: 'mock',
   modelTier: 'base',
   maxPanels: 6,
@@ -73,7 +74,7 @@ jest.mock('../datasource/validator', () => ({
 }));
 
 const mockFetchExistingDashboardByUid = jest.fn();
-const mockListExistingDashboards = jest.fn();
+const mockListExistingDashboards = jest.fn().mockResolvedValue([]);
 
 jest.mock('../import/importDashboard', () => {
   const actual = jest.requireActual('../import/importDashboard');
@@ -102,7 +103,10 @@ const mockLocationPartial = jest.fn();
 jest.mock('@grafana/runtime', () => ({
   config: { bootData: { user: { orgId: 1 } } },
   getDataSourceSrv: () => ({
-    getList: () => [{ uid: 'prom-main', name: 'Prometheus', type: 'prometheus' }],
+    getList: () => [
+      { uid: 'prom-main', name: 'Prometheus', type: 'prometheus' },
+      { uid: 'alt', name: 'Alt', type: 'prometheus' },
+    ],
   }),
   locationService: {
     getLocation: () => ({ search: mockLocationSearch }),
@@ -166,6 +170,7 @@ const ERR_EXPR_V2 = 'sum(rate(http_requests_total{service="checkout-api",status=
 function makeTwoPanelJob(jobId: string, revision: number, errExpr: string) {
   return {
     jobId,
+    scope: { labelName: 'service', labelValue: 'checkout-api' },
     status: 'awaiting_preview',
     datasourceUid: 'prom-main',
     currentIR: {
@@ -224,6 +229,73 @@ describe.each(SUPPORTED_LOCALES)(
 
     afterAll(async () => {
       await setStudioLocale(DEFAULT_LOCALE);
+    });
+
+    test('scheduled metrics survive concurrent value lookup and label changes clear stale choices', async () => {
+      let finish!: () => void;
+      jest.mocked(fetchScopedMetricCatalog).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ items: [], truncated: false, fetchedAt: new Date().toISOString() });
+          })
+      );
+      render(<StudioPage />);
+      await screen.findByText(t('studio.mockBanner.title'));
+      const field = screen.getByPlaceholderText(t('studio.scope.placeholder')) as HTMLInputElement;
+      fireEvent.change(field, { target: { value: 'checkout-api' } });
+      await screen.findByText(t('studio.catalog.fetching'));
+      fireEvent.click(screen.getByText(t('studio.scope.fetchValues')));
+      await screen.findByRole('option', { name: 'checkout-api' });
+      await act(async () => finish());
+      expect((screen.getByText(t('studio.catalog.fetch')) as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.change(screen.getByLabelText(t('studio.scope.labelName')), {
+        target: { value: 'namespace' },
+      });
+      expect(field.value).toBe('');
+      expect(screen.queryByRole('option', { name: 'checkout-api' })).toBeNull();
+    });
+
+    test('cancelling a datasource switch keeps the draft and accepting clears it', async () => {
+      mockGenerateDraft.mockResolvedValueOnce(makeTwoPanelJob('bound', 1, ERR_EXPR_V1));
+      render(<StudioPage />);
+      await setupScopeAndCatalog();
+      fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
+      await screen.findByTestId('studio-job-revision');
+      const select = screen.getByLabelText(t('studio.datasource.label')) as HTMLSelectElement;
+      const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+      fireEvent.change(select, { target: { value: 'alt' } });
+      expect(select.value).toBe('prom-main');
+      expect(screen.getByTestId('studio-job-revision')).toBeTruthy();
+      fireEvent.change(select, { target: { value: 'alt' } });
+      confirm.mockRestore();
+      expect(select.value).toBe('alt');
+      expect(screen.queryByTestId('studio-job-revision')).toBeNull();
+      expect(screen.getByTestId('studio-catalog-count').textContent).toBe('0');
+    });
+
+    test('a fresh catalog for another service cannot be used to patch or save a draft', async () => {
+      mockGenerateDraft.mockResolvedValueOnce(makeTwoPanelJob('bound', 1, ERR_EXPR_V1));
+      mockRunDryRunValidation.mockResolvedValueOnce([]);
+      render(<StudioPage />);
+      await setupScopeAndCatalog();
+      fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
+      await screen.findByTestId('studio-job-revision');
+      fireEvent.click(screen.getByText(t('studio.rightPane.validateAndPreview')));
+      await screen.findByTestId('mock-scene-canvas');
+      const save = screen.getByText(t('studio.save.saveNewDashboard')) as HTMLButtonElement;
+      expect(save.disabled).toBe(false);
+      fireEvent.change(screen.getByPlaceholderText(t('studio.scope.placeholder')), {
+        target: { value: 'payment' },
+      });
+      fireEvent.click(screen.getByText(t('studio.catalog.fetch')));
+      await waitFor(() => expect(screen.queryByText(/re-fetch required|再取得が必要/)).toBeNull());
+      fireEvent.change(screen.getByPlaceholderText(t('studio.prompt.placeholder')), {
+        target: { value: 'add latency' },
+      });
+      expect(screen.getByText(t('studio.edit.mismatch'))).toBeTruthy();
+      expect(save.disabled).toBe(true);
+      fireEvent.click(screen.getByText(t('studio.actions.applyPatch')));
+      expect(mockPatchDraft).not.toHaveBeenCalled();
     });
 
     test('does not construct Scene on generation, and tab switching keeps Scene mounted without unmounting (H-8)', async () => {
@@ -289,9 +361,7 @@ describe.each(SUPPORTED_LOCALES)(
       await waitFor(() => expect(screen.getByText('awaiting_preview')).toBeTruthy());
 
       fireEvent.click(screen.getByText(t('studio.rightPane.validateAndPreview')));
-      await waitFor(() =>
-        expect(screen.getByText(t('studio.errors.validationBlocked'))).toBeTruthy()
-      );
+      await waitFor(() => expect(screen.getByText(t('studio.errors.validationBlocked'))).toBeTruthy());
       expect(screen.getByText(t('studio.validation.category.syntax_error'))).toBeTruthy();
 
       expect(mockBuildPreviewScene).not.toHaveBeenCalled();
@@ -300,7 +370,7 @@ describe.each(SUPPORTED_LOCALES)(
       expect(saveBtn.disabled).toBe(true);
     });
 
-    test('starting a brand-new draft (__new__) clears previous preview and disables Save until re-validated (C-2)', async () => {
+    test('starting a brand-new draft clears previous preview and disables Save until re-validated (C-2)', async () => {
       const reqHash = await computeQueryHash(REQ_EXPR);
       const errHash = await computeQueryHash(ERR_EXPR_V1);
 
@@ -323,15 +393,19 @@ describe.each(SUPPORTED_LOCALES)(
       const saveBtn = screen.getByText(t('studio.save.saveNewDashboard')) as HTMLButtonElement;
       expect(saveBtn.disabled).toBe(false);
 
-      // Switch target to "__new__" and generate a brand-new job-2 (also revision 1!)
-      const selects = screen.getAllByRole('combobox');
-      const targetSelect = selects[selects.length - 2]; // target panel select (folder select is last)
-      fireEvent.change(targetSelect, { target: { value: '__new__' } });
+      const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+      fireEvent.click(screen.getByText(t('studio.edit.newDraft')));
+      expect(screen.getByTestId('mock-scene-canvas')).toBeTruthy();
+      fireEvent.click(screen.getByText(t('studio.edit.newDraft')));
+      confirm.mockRestore();
+      expect(screen.queryByTestId('mock-scene-canvas')).toBeNull();
       fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
 
       await waitFor(() => expect(mockGenerateDraft).toHaveBeenCalledTimes(2));
       expect(screen.queryByTestId('mock-scene-canvas')).toBeNull();
-      expect(saveBtn.disabled).toBe(true);
+      await waitFor(() =>
+        expect((screen.getByText(t('studio.save.saveNewDashboard')) as HTMLButtonElement).disabled).toBe(true)
+      );
     });
 
     test('partial patch re-validates only changed panels via queryHash and retains untouched panel results (H-9)', async () => {
@@ -365,10 +439,16 @@ describe.each(SUPPORTED_LOCALES)(
         expect.objectContaining({ onlyPanelIds: ['panel-req', 'panel-err'] })
       );
 
+      const prompt = screen.getByPlaceholderText(t('studio.prompt.placeholder')) as HTMLTextAreaElement;
+      expect(prompt.value).toBe('');
+      expect(screen.getByText(t('studio.prompt.last'))).toBeTruthy();
+      fireEvent.change(prompt, { target: { value: 'Update the error panel' } });
       // Partial edit changes only panel-err query
       fireEvent.click(screen.getByText(t('studio.actions.applyPatch')));
       await waitFor(() => expect(mockPatchDraft).toHaveBeenCalledTimes(1));
 
+      await waitFor(() => expect(screen.queryByTestId('mock-scene-canvas')).toBeNull());
+      expect(screen.queryByTestId('studio-validation-results')).toBeNull();
       // Re-validate -> MUST ONLY query panel-err (panel-req queryHash unchanged!)
       fireEvent.click(screen.getByText(t('studio.rightPane.validateAndPreview')));
       await waitFor(() => expect(mockRunDryRunValidation).toHaveBeenCalledTimes(2));
@@ -394,9 +474,7 @@ describe('StudioPage reactive locale switching', () => {
 
   test('renders English by default and re-renders in Japanese when shared i18next switches to ja-JP', async () => {
     render(<StudioPage />);
-    await waitFor(() =>
-      expect(screen.getByText('Development/Testing Mock LLM Mode')).toBeTruthy()
-    );
+    await waitFor(() => expect(screen.getByText('Development/Testing Mock LLM Mode')).toBeTruthy());
     expect(screen.getByText('Fetch Scoped Metrics')).toBeTruthy();
     expect(screen.getByText('Validate & Preview')).toBeTruthy();
 
@@ -424,7 +502,7 @@ describe('StudioPage v1.1 safe import & variable cache invalidation', () => {
     mockCancelDraftJob.mockReset();
     mockRunDryRunValidation.mockReset();
     mockFetchExistingDashboardByUid.mockReset();
-    mockListExistingDashboards.mockReset();
+    mockListExistingDashboards.mockReset().mockResolvedValue([]);
     mockCreateNewDashboard.mockReset();
     mockUpdateExistingDashboard.mockReset();
   });
@@ -498,7 +576,7 @@ describe('StudioPage v1.1 safe import & variable cache invalidation', () => {
     fireEvent.change(screen.getByPlaceholderText('existing-dashboard-uid'), {
       target: { value: 'existing-dash-1' },
     });
-    fireEvent.click(screen.getByText('Import as Safe IR'));
+    fireEvent.click(screen.getByText('Import dashboard'));
 
     await waitFor(() => expect(screen.getByTestId('studio-import-report')).toBeTruthy());
     expect(mockImportDraft).toHaveBeenCalledTimes(1);
@@ -537,6 +615,7 @@ describe('StudioPage v1.1 safe import & variable cache invalidation', () => {
 
     mockGenerateDraft.mockResolvedValueOnce({
       jobId: 'job-var-cache',
+      scope: { labelName: 'service', labelValue: 'checkout-api' },
       status: 'awaiting_preview',
       datasourceUid: 'prom-main',
       currentIR: {
@@ -580,6 +659,7 @@ describe('StudioPage v1.1 safe import & variable cache invalidation', () => {
       ]);
     mockPatchDraft.mockResolvedValueOnce({
       jobId: 'job-var-cache',
+      scope: { labelName: 'service', labelValue: 'checkout-api' },
       status: 'awaiting_preview',
       datasourceUid: 'prom-main',
       currentIR: {
@@ -629,6 +709,9 @@ describe('StudioPage v1.1 safe import & variable cache invalidation', () => {
     await waitFor(() => expect(mockRunDryRunValidation).toHaveBeenCalledTimes(1));
 
     // Patch changes ONLY variable defaultValue; panel queryHash stays identical
+    fireEvent.change(screen.getByPlaceholderText(t('studio.prompt.placeholder')), {
+      target: { value: 'Update variable' },
+    });
     fireEvent.click(screen.getByText('Apply Partial Edit'));
     await waitFor(() => expect(screen.getByTestId('studio-job-revision').textContent).toBe('rev 2'));
 
@@ -644,7 +727,7 @@ describe('StudioPage v1.1 safe import & variable cache invalidation', () => {
 
   test('renders decoupled SSE stage progress without mounting Scenes, guards prototype stage keys, and locks UI while cancel settles (H-3, M-3, L-4)', async () => {
     mockFetchPublicConfig.mockResolvedValueOnce({
-      allowedDatasourceUids: ['prom-main'],
+      allowedDatasourceUids: ['prom-main', 'alt'],
       llmMode: 'mock',
       modelTier: 'base',
       maxPanels: 6,
@@ -731,8 +814,9 @@ describe('StudioPage v1.1 safe import & variable cache invalidation', () => {
 
     // Start a second generation (new draft), emit generating with jobId, then click Cancel ->
     // UI MUST remain disabled (busyState='cancelling') until cancelDraftJob resolves (H-3).
-    const editSelect = screen.getByLabelText('Edit Mode / Target Panel');
-    fireEvent.change(editSelect, { target: { value: '__new__' } });
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(true);
+    fireEvent.click(screen.getByText(t('studio.edit.newDraft')));
+    confirm.mockRestore();
 
     let capturedOpts2: typeof capturedOpts;
     mockGenerateDraft.mockImplementationOnce(
@@ -798,7 +882,9 @@ describe('StudioPage v1.1 safe import & variable cache invalidation', () => {
       const scopeValueInput = screen.getByPlaceholderText('checkout-api') as HTMLInputElement;
       expect(scopeValueInput.value).toBe('checkout-api');
 
-      const promptInput = screen.getByLabelText('What would you like to build or modify?') as HTMLTextAreaElement;
+      const promptInput = screen.getByLabelText(
+        'What would you like to build or modify?'
+      ) as HTMLTextAreaElement;
       expect(promptInput.value).toBe('Investigate checkout 5xx spike');
 
       expect(mockLocationPartial).toHaveBeenCalledWith(
