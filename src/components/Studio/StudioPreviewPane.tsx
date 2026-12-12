@@ -7,6 +7,8 @@ import { StudioBusyState, StudioRightTab, StudioTranslateFn } from './types';
 
 export interface StudioPreviewPaneProps {
   t: StudioTranslateFn;
+  expanded: boolean;
+  onToggleExpanded: () => void;
   rightTab: StudioRightTab;
   onChangeRightTab: (tab: StudioRightTab) => void;
   job: JobSnapshot | null;
@@ -19,6 +21,8 @@ export interface StudioPreviewPaneProps {
 
 export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
   t,
+  expanded,
+  onToggleExpanded,
   rightTab,
   onChangeRightTab,
   job,
@@ -33,14 +37,22 @@ export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
       display: 'flex',
       flexDirection: 'column',
       gap: 12,
-      border: '1px solid #2c3235',
+      border: '1px solid color-mix(in srgb, currentColor 25%, transparent)',
       borderRadius: 6,
       padding: 12,
       minHeight: 540,
     }}
   >
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <div style={{ display: 'flex', gap: 8 }}>
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 8,
+        justifyContent: 'space-between',
+        alignItems: 'center',
+      }}
+    >
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <Button
           size="sm"
           variant={rightTab === 'preview' ? 'primary' : 'secondary'}
@@ -64,6 +76,9 @@ export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
         </Button>
       </div>
 
+      <Button variant="secondary" size="sm" onClick={onToggleExpanded}>
+        {expanded ? t('studio.rightPane.restore') : t('studio.rightPane.expand')}
+      </Button>
       <Button
         variant="primary"
         onClick={onValidateAndPreview}
@@ -84,10 +99,13 @@ export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
       data-testid="studio-preview-pane"
       style={{ display: rightTab === 'preview' ? 'block' : 'none', minHeight: 460 }}
     >
+      {previewScene && job?.currentIR && (
+        <strong>{t('studio.rightPane.showing', { revision: job.currentIR.revision })}</strong>
+      )}
       {previewScene ? (
         <previewScene.Component model={previewScene} />
       ) : (
-        <div style={{ padding: 32, textAlign: 'center', color: '#9fa7b3' }}>
+        <div style={{ padding: 32, textAlign: 'center' }}>
           {job?.currentIR
             ? t('studio.rightPane.draftReadyHint', { revision: job.currentIR.revision })
             : t('studio.rightPane.emptyHint')}
@@ -101,7 +119,8 @@ export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
         style={{
           margin: 0,
           padding: 12,
-          background: '#111217',
+          background: 'color-mix(in srgb, currentColor 6%, transparent)',
+          color: 'inherit',
           borderRadius: 4,
           overflow: 'auto',
           maxHeight: 520,
@@ -118,7 +137,8 @@ export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
         style={{
           margin: 0,
           padding: 12,
-          background: '#111217',
+          background: 'color-mix(in srgb, currentColor 6%, transparent)',
+          color: 'inherit',
           borderRadius: 4,
           overflow: 'auto',
           maxHeight: 520,

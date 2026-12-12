@@ -41,7 +41,7 @@ describe('report/dashboardExtractor', () => {
           id: 1,
           type: 'timeseries',
           title: 'HTTP Error Rate',
-          datasource: null, // default datasource -> prom-default
+          datasource: 'prom-main',
           fieldConfig: {
             defaults: {
               unit: 'percentunit',
@@ -115,7 +115,7 @@ describe('report/dashboardExtractor', () => {
     expect(res.skippedPanelCount).toBe(3);
 
     const errPanel = res.panels.find((p) => p.title === 'HTTP Error Rate')!;
-    expect(errPanel.queries[0].datasourceUid).toBe('prom-default');
+    expect(errPanel.queries[0].datasourceUid).toBe('prom-main');
     expect(errPanel.queries[0].expr).toContain('service="checkout.api"');
     // Quote in templating variable MUST be escaped for PromQL string safety (H-1)
     expect(errPanel.queries[0].expr).toContain('env="prod\\"injection"');
@@ -125,6 +125,38 @@ describe('report/dashboardExtractor', () => {
     expect(p95Panel.queries[0].datasourceUid).toBe('prom-main');
     // :regex inside double-quoted PromQL string requires double-backslash escape (H-1)
     expect(p95Panel.queries[0].expr).toContain('service=~"checkout\\\\.api"');
+  });
+
+  test('only includes verified selectors on the selected datasource, including inside mixed panels', () => {
+    const result = extractDashboardReportQueries(
+      {
+        panels: [
+          { datasource: null, targets: [{ expr: 'up{service="checkout"}' }] },
+          {
+            datasource: 'prom-main',
+            targets: [
+              { expr: 'up{service="orders"}' },
+              { expr: 'up{service="$service"} + up' },
+              { expr: 'up{service="$service"}' },
+            ],
+          },
+          {
+            datasource: 'prom-main',
+            targets: [
+              { expr: 'up{service=~".*"}' },
+              { expr: 'up{service="checkout"} + up{service="orders"}' },
+            ],
+          },
+        ],
+      },
+      {
+        selectedDatasourceUid: 'prom-main',
+        allowedDatasourceUids: ['prom-main', 'prom-default'],
+        scope: { labelName: 'service', labelValue: 'checkout' },
+      }
+    );
+    expect(result.panels.flatMap((p) => p.queries.map((q) => q.expr))).toEqual(['up{service="checkout"}']);
+    expect(result.warnings.join(' ')).toContain('5');
   });
 
   test('never throws when a dashboard has zero compatible or allowlisted panels', () => {

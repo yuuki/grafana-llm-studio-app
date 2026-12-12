@@ -219,7 +219,9 @@ function sanitizeVersion(raw: unknown): number | undefined {
  */
 export async function listExistingDashboards(
   limit = 50,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  query = '',
+  page = 1
 ): Promise<ExistingDashboardSummary[]> {
   const res = await fetchWithOptionalAbort<
     Array<{
@@ -234,6 +236,8 @@ export async function listExistingDashboards(
       method: 'GET',
       params: {
         type: 'dash-db',
+        query: query.trim(),
+        page,
         limit: Math.max(1, Math.min(limit, 100)),
       },
       showErrorAlert: false,

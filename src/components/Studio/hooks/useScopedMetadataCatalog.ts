@@ -1,4 +1,4 @@
-import { MutableRefObject, useCallback, useState } from 'react';
+import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { extractApiError } from '../../../api/studioClient';
 import { AllowedDatasourceOption } from '../../../datasource/allowlist';
 import { fetchScopedMetricCatalog, fetchScopeLabelValues } from '../../../datasource/metadata';
@@ -22,6 +22,9 @@ export function useScopedMetadataCatalog({
   setUiError,
   t,
 }: UseScopedMetadataCatalogParams) {
+  const valuesRequest = useRef<AbortController | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [autoScope, setAutoScope] = useState('');
   const [scopeLabelName, setScopeLabelName] = useState<string>('service');
   const [scopeLabelValues, setScopeLabelValues] = useState<string[]>([]);
   const [scopeLabelValue, setScopeLabelValue] = useState<string>('');
@@ -35,22 +38,50 @@ export function useScopedMetadataCatalog({
   const currentScopeKey = makeScopeKey(selectedDsUid, scopeLabelName, scopeLabelValue);
   const isCatalogFresh = catalog.length > 0 && catalogScopeKey === currentScopeKey;
 
+  const cancelRequests = useCallback(() => {
+    clearTimeout(timer.current);
+    valuesRequest.current?.abort();
+    metadataAbortRef.current?.abort();
+  }, [metadataAbortRef]);
+  useEffect(() => cancelRequests, [cancelRequests]);
+
   const resetMetadata = useCallback(() => {
+    cancelRequests();
+    setAutoScope('');
     setCatalog([]);
     setCatalogScopeKey('');
     setCatalogTruncated(false);
     setLoadingCatalog(false);
     setScopeLabelValues([]);
     setScopeLabelValue('');
-  }, []);
+  }, [cancelRequests]);
+
+  const changeValue = (value: string) => {
+    if (value.trim() === scopeLabelValue.trim()) {
+      setScopeLabelValue(value);
+      return;
+    }
+    cancelRequests();
+    setLoadingCatalog(false);
+    setScopeLabelValue(value);
+    setAutoScope(value.trim() ? makeScopeKey(selectedDsUid, scopeLabelName, value) : '');
+  };
+
+  const changeName = (name: string) => {
+    if (scopeLabelName === name) {
+      return;
+    }
+    resetMetadata();
+    setScopeLabelName(name);
+  };
 
   const handleLoadScopeValues = async () => {
     if (!selectedDsUid) {
       return;
     }
-    metadataAbortRef.current?.abort();
+    valuesRequest.current?.abort();
     const controller = new AbortController();
-    metadataAbortRef.current = controller;
+    valuesRequest.current = controller;
     const seq = contextSeqRef.current;
 
     setUiError(null);
@@ -68,7 +99,7 @@ export function useScopedMetadataCatalog({
       }
       setScopeLabelValues(vals);
       if (vals.length > 0 && !scopeLabelValue) {
-        setScopeLabelValue(vals[0]);
+        changeValue(vals[0]);
       }
     } catch (err: unknown) {
       if (!controller.signal.aborted && seq === contextSeqRef.current) {
@@ -78,6 +109,8 @@ export function useScopedMetadataCatalog({
   };
 
   const handleLoadScopedCatalog = async () => {
+    clearTimeout(timer.current);
+    setAutoScope('');
     if (!selectedDsUid || !scopeLabelValue.trim()) {
       setUiError(t('studio.errors.scopeRequired'));
       return;
@@ -114,7 +147,19 @@ export function useScopedMetadataCatalog({
     }
   };
 
+  // Only schedule user edits. URL handoffs must never trigger datasource requests.
+  useEffect(() => {
+    if (autoScope && autoScope === currentScopeKey && !isCatalogFresh && selectedDsUid) {
+      timer.current = setTimeout(handleLoadScopedCatalog, 500);
+    }
+    return () => clearTimeout(timer.current);
+    // The scope key captures all three inputs to the request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoScope, currentScopeKey, isCatalogFresh, selectedDsUid]);
+
   return {
+    changeName,
+    changeValue,
     scopeLabelName,
     setScopeLabelName,
     scopeLabelValues,

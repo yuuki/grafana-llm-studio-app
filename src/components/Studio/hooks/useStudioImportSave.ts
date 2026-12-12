@@ -3,10 +3,8 @@ import { extractApiError, importDraft } from '../../../api/studioClient';
 import { AllowedDatasourceOption } from '../../../datasource/allowlist';
 import {
   convertGrafanaDashboardToIR,
-  ExistingDashboardSummary,
   fetchExistingDashboardByUid,
   ImportConversionReport,
-  listExistingDashboards,
 } from '../../../import/importDashboard';
 import { JobSnapshot, MetricCatalogItem, PublicConfig, QueryKind, ScopeFilter } from '../../../ir/types';
 import {
@@ -37,7 +35,6 @@ export interface UseStudioImportSaveParams {
   busyState: StudioBusyState;
   setBusyState: (state: StudioBusyState) => void;
   abortRef: MutableRefObject<AbortController | null>;
-  metadataAbortRef: MutableRefObject<AbortController | null>;
   contextSeqRef: MutableRefObject<number>;
   jobOpSeqRef: MutableRefObject<number>;
   latestImportMetaRef: MutableRefObject<Map<string, PreservedImportMeta>>;
@@ -137,7 +134,6 @@ export function useStudioImportSave({
   busyState,
   setBusyState,
   abortRef,
-  metadataAbortRef,
   contextSeqRef,
   jobOpSeqRef,
   latestImportMetaRef,
@@ -149,7 +145,6 @@ export function useStudioImportSave({
   // Optional safe import state.
   const [showImportPanel, setShowImportPanel] = useState(false);
   const [importUid, setImportUid] = useState('');
-  const [existingDashboards, setExistingDashboards] = useState<ExistingDashboardSummary[]>([]);
   const [importReport, setImportReport] = useState<ImportConversionReport | null>(null);
 
   // Save state (create-only copy by default; opt-in revision-checked update for imported dashboards).
@@ -183,36 +178,12 @@ export function useStudioImportSave({
     latestImportMetaRef.current.clear();
     setShowImportPanel(false);
     setImportUid('');
-    setExistingDashboards([]);
     setImportReport(null);
     setSelectedFolderUid('');
     setOptInUpdateExisting(false);
     setActiveImportPatchKey(null);
     setSavedResult(null);
   }, [latestImportMetaRef]);
-
-  const handleListExistingDashboards = async () => {
-    metadataAbortRef.current?.abort();
-    const controller = new AbortController();
-    metadataAbortRef.current = controller;
-    const seq = contextSeqRef.current;
-
-    setUiError(null);
-    try {
-      const list = await listExistingDashboards(50, controller.signal);
-      if (controller.signal.aborted || seq !== contextSeqRef.current) {
-        return;
-      }
-      setExistingDashboards(list);
-      if (list.length > 0 && !importUid) {
-        setImportUid(list[0].uid);
-      }
-    } catch (err: unknown) {
-      if (!controller.signal.aborted && seq === contextSeqRef.current) {
-        setUiError(t('studio.errors.listDashboardsFailed', { error: extractApiError(err) }));
-      }
-    }
-  };
 
   const handleImportExistingDashboard = async () => {
     if (!selectedDatasource || !importUid.trim() || busyState !== 'idle') {
@@ -281,6 +252,7 @@ export function useStudioImportSave({
         setSelectedFolderUid(fetched.source.folderUid);
       }
       reconcileEditPanelId(importedJob);
+      return true;
     } catch (err: unknown) {
       if (!controller.signal.aborted && seq === contextSeqRef.current) {
         setUiError(t('studio.errors.importFailed', { error: extractApiError(err) }));
@@ -295,9 +267,9 @@ export function useStudioImportSave({
   const activeImportKey = job?.importSource?.uid ? `${job.jobId}:${job.importSource.uid}` : '';
   const canOptInUpdate = Boolean(
     job?.importSource?.uid &&
-      job?.importSource?.resourceVersion &&
-      activeImportPatchKey !== null &&
-      activeImportPatchKey === activeImportKey
+    job?.importSource?.resourceVersion &&
+    activeImportPatchKey !== null &&
+    activeImportPatchKey === activeImportKey
   );
 
   const handleSaveDashboard = async () => {
@@ -385,7 +357,6 @@ export function useStudioImportSave({
     setShowImportPanel,
     importUid,
     setImportUid,
-    existingDashboards,
     importReport,
     setImportReport,
     setFolders,
@@ -398,7 +369,6 @@ export function useStudioImportSave({
     setSavedResult,
     canOptInUpdate,
     resetImportAndSave,
-    handleListExistingDashboards,
     handleImportExistingDashboard,
     handleSaveDashboard,
     handleExportJson,

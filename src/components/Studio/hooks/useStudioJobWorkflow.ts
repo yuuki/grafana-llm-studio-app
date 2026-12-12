@@ -74,6 +74,7 @@ export function useStudioJobWorkflow({
   setUiError,
   t,
 }: UseStudioJobWorkflowParams) {
+  const [previousPrompt, setPreviousPrompt] = useState('');
   const [promptText, setPromptText] = useState(() => t('studio.prompt.defaultText'));
   const [liveStage, setLiveStage] = useState<JobStageEvent | null>(null);
   const [sseFallbackNotice, setSseFallbackNotice] = useState(false);
@@ -81,10 +82,12 @@ export function useStudioJobWorkflow({
   const inFlightJobIdRef = useRef<string | null>(null);
 
   const resetJobWorkflow = useCallback(() => {
+    setPreviousPrompt('');
+    setPromptText(t('studio.prompt.defaultText'));
     inFlightJobIdRef.current = null;
     setLiveStage(null);
     setSseFallbackNotice(false);
-  }, []);
+  }, [t]);
 
   const syncJobFromError = (err: unknown) => {
     if (typeof err === 'object' && err !== null) {
@@ -115,6 +118,9 @@ export function useStudioJobWorkflow({
   });
 
   const handleGenerateOrPatch = async () => {
+    if (!promptText.trim() || busyState !== 'idle') {
+      return;
+    }
     if (!selectedDsUid) {
       setUiError(t('studio.errors.datasourceRequired'));
       return;
@@ -130,13 +136,12 @@ export function useStudioJobWorkflow({
     const seq = contextSeqRef.current;
     jobOpSeqRef.current += 1;
 
-    const isPatch = Boolean(job?.currentIR && editPanelId !== '__new__');
+    const isPatch = Boolean(job?.currentIR);
     inFlightJobIdRef.current = isPatch && job?.jobId ? job.jobId : null;
     setBusyState(isPatch ? 'patching' : 'generating');
     setLiveStage(null);
     setSseFallbackNotice(false);
     setUiError(null);
-    clearSavedResult();
 
     // Starting a brand-new draft MUST clear previous job's preview state immediately (C-2).
     if (!isPatch) {
@@ -144,7 +149,7 @@ export function useStudioJobWorkflow({
       clearImportReportAndOptIn();
     }
 
-    const narrowedCatalog = selectMetricCandidates(catalog, promptText, {
+    const narrowedCatalog = selectMetricCandidates(catalog, promptText || previousPrompt, {
       maxItems: 40,
       maxTotalChars: 11000,
     });
@@ -182,6 +187,11 @@ export function useStudioJobWorkflow({
 
       if (controller.signal.aborted || seq !== contextSeqRef.current) {
         return;
+      }
+      clearSavedResult();
+      if (nextJob.currentIR) {
+        setPreviousPrompt(promptText);
+        setPromptText((current) => (current === promptText ? '' : current));
       }
       applyJobSnapshot(nextJob);
       reconcileEditPanelId(nextJob);
@@ -300,7 +310,7 @@ export function useStudioJobWorkflow({
     setUiError(null);
 
     try {
-      const narrowedCatalog = selectMetricCandidates(catalog, promptText, {
+      const narrowedCatalog = selectMetricCandidates(catalog, promptText || previousPrompt, {
         maxItems: 40,
         maxTotalChars: 11000,
       });
@@ -315,6 +325,7 @@ export function useStudioJobWorkflow({
         makeStreamOptions(controller, seq)
       );
       if (!controller.signal.aborted && seq === contextSeqRef.current) {
+        clearSavedResult();
         applyJobSnapshot(updated);
         // Clear stale syntax_error results so repaired panels must be re-validated (M-11).
         invalidateRepairedPanels(
@@ -346,6 +357,7 @@ export function useStudioJobWorkflow({
 
   return {
     promptText,
+    previousPrompt,
     setPromptText,
     liveStage,
     sseFallbackNotice,

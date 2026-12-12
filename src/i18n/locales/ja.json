@@ -18,13 +18,13 @@
     "datasource": {
       "label": "許可済み Prometheus / VictoriaMetrics データソース",
       "placeholder": "データソースを選択",
-      "dialectLabel": "クエリ方言:",
+      "dialectLabel": "クエリ言語",
       "dialectPinned": "（管理者固定）",
       "dialectAuto": "（自動判定）"
     },
     "scope": {
       "labelName": "スコープラベル",
-      "labelValue": "対象サービス / ジョブ値",
+      "labelValue": "スコープ値",
       "placeholder": "checkout-api",
       "fetchValues": "値候補を取得",
       "selectValuePlaceholder": "候補から選択"
@@ -43,7 +43,7 @@
       "uidLabel": "既存ダッシュボード UID",
       "uidPlaceholder": "existing-dashboard-uid",
       "listButton": "一覧取得",
-      "importButton": "安全な IR としてインポート",
+      "importButton": "ダッシュボードを読み込む",
       "importing": "インポート中...",
       "selectPlaceholder": "既存ダッシュボードを選択",
       "reportTitle": "インポート結果:",
@@ -56,12 +56,20 @@
       "label": "編集モード / 対象パネル",
       "autoPatch": "既存ドラフトを部分修正（自動判定）",
       "panelPatch": "部分修正: {{title}} ({{id}})",
-      "newDraft": "新規ドラフトとして最初から生成"
+      "newDraft": "新規作成",
+      "discard": "未保存のドラフトを破棄しますか？ この操作は取り消せません。",
+      "boundScope": "ドラフトの対象　{{scope}}",
+      "importScope": "AI で修正するにはスコープを指定して再インポートしてください。プレビューと保存はそのまま実行できます。",
+      "unscoped": "絞り込みなし",
+      "mismatch": "選択条件がドラフトと異なります。元の条件に戻すか、新規作成または再インポートしてください。"
     },
     "prompt": {
       "label": "作成・修正したい内容",
       "defaultText": "選択したサービスのリクエスト数、5xxエラー率、p95レイテンシを見たい",
-      "placeholder": "例: エラー率のパネルだけ timeseries に変更して"
+      "placeholder": "例: エラー率のパネルだけ timeseries に変更して",
+      "required": "作成・修正したい内容を入力してください。",
+      "last": "前回の指示",
+      "reuse": "入力欄に戻す"
     },
     "actions": {
       "generating": "生成中...",
@@ -97,7 +105,7 @@
       "handoffNotice": "Status Report から調査条件を引き継ぎました。最初に「スコープのメトリクスを取得」を実行してからドラフトを生成してください。"
     },
     "validation": {
-      "heading": "検証結果（Dry-Run: 直近5m / maxDataPoints=10）",
+      "heading": "クエリの動作確認（直近5分）",
       "repairing": "修復中...",
       "repairSyntaxOnly": "構文エラーのみ自動修復",
       "repairCatalogRequiredHint": "自動修復を実行するには先に「スコープのメトリクスを取得」を実行してください。",
@@ -113,7 +121,7 @@
     "save": {
       "folderLabel": "保存先フォルダ（新規作成のみ）",
       "folderLabelUpdateLocked": "保存先フォルダ（既存更新時は元のフォルダを維持）",
-      "optInUpdateLabel": "インポート元 ({{uid}}, rv={{rv}}) を revision 検証付きで更新（任意）",
+      "optInUpdateLabel": "競合を確認して元のダッシュボードを更新（{{uid}}、{{rv}}）",
       "saving": "保存中...",
       "saveNewDashboard": "新規ダッシュボード保存",
       "updateExistingDashboard": "既存ダッシュボードを更新",
@@ -121,15 +129,18 @@
       "requiresValidationHint": "最新リビジョン (rev {{revision}}) の「検証・プレビューを実行」がエラーなしで完了すると保存できます。"
     },
     "rightPane": {
-      "tabPreview": "Scenes プレビュー",
-      "tabIr": "IR JSON",
-      "tabFoundation": "Foundation SDK JSON",
+      "tabPreview": "プレビュー",
+      "tabIr": "ドラフト定義（JSON）",
+      "tabFoundation": "Grafana JSON",
       "validating": "検証中...",
       "validateAndPreview": "検証・プレビューを実行",
-      "draftReadyHint": "ドラフト rev {{revision}} の IR 検査が完了しています。「検証・プレビューを実行」を押すとクエリ検証と Scenes 描画を行います（自動更新は無効です）。",
-      "emptyHint": "左ペインでデータソースとスコープのメトリクスを読み込み、ダッシュボード案を生成してください。",
+      "draftReadyHint": "ドラフト rev {{revision}} の最新の変更を表示するには「検証・プレビューを実行」でクエリを確認してください。",
+      "emptyHint": "データソースを選び、スコープ値を入力するとメトリクスを自動取得します。",
       "noIrYet": "// まだ IR が生成されていません",
-      "noFoundationYet": "// まだ Foundation SDK 出力がありません"
+      "noFoundationYet": "// まだ Foundation SDK 出力がありません",
+      "expand": "表示を広げる",
+      "restore": "編集に戻る",
+      "showing": "プレビュー　rev {{revision}}"
     },
     "errors": {
       "initFailed": "初期化に失敗しました（App Config で許可データソースと LLM モードを確認してください）: {{error}}",
@@ -141,7 +152,7 @@
       "catalogRequired": "現在のスコープに対応するメトリクス候補を取得してください（「スコープのメトリクスを取得」を実行）。",
       "listDashboardsFailed": "ダッシュボード一覧取得エラー: {{error}}",
       "importFailed": "既存ダッシュボードのインポートに失敗しました: {{error}}",
-      "validationBlocked": "Dry-Run 検証でエラー（構文エラー・権限エラー・タイムアウト等）が検出されたため、Scenes プレビューと保存をブロックしました。",
+      "validationBlocked": "クエリのエラーを解消してから、プレビューと保存を行ってください。",
       "validationFailed": "検証・プレビューに失敗しました: {{error}}",
       "previewRequiredBeforeSave": "保存前に「検証・プレビューを実行」して最新ドラフトを確認してください。",
       "latestDraftUnvalidated": "最新ドラフトが未検証です。先に「検証・プレビューを実行」を完了してください。",
@@ -311,7 +322,7 @@
   },
   "report": {
     "pageTitle": "運用状況分析レポート",
-    "pageSubtitle": "Grafana Alerting とダッシュボード指標をユーザーセッションで有界収集し、根拠 ID 付きで LLM が分析します。",
+    "pageSubtitle": "Grafana のアラートとダッシュボード指標を、件数と時間を制限して収集し、LLM が根拠を示しながら分析します。",
     "controls": {
       "dashboardLabel": "対象ダッシュボード（任意・未選択時はアラート単体分析）",
       "dashboardAlertsOnly": "アラート単体分析（ダッシュボード未選択）",
@@ -350,7 +361,14 @@
       "rulesHeading": "アラートルール評価状態",
       "metricsHeading": "ダッシュボード指標サマリ",
       "statusNotesHeading": "ステータス補足",
-      "deltaLabel": "ベースライン平均比 {{delta}}%"
+      "deltaLabel": "ベースライン平均比 {{delta}}%",
+      "snapshot": "収集日時 {{time}} ／ 期間 {{window}} ／ {{baseline}} ／ {{dashboard}} ／ {{datasource}} ／ {{scope}}",
+      "stale": "条件が変更されました。以下の結果とリンクは以前の条件に基づいています。最新の条件で再実行してください。",
+      "missing": "データなし",
+      "excluded": "データソースが異なるか、指定スコープとの一致を確認できないクエリを {{total}} 件除外しました。",
+      "limit": "対応する {{total}} パネルのうち優先度の高い {{max}} 件を選択しました。",
+      "skipped": "指定条件で利用できるクエリがないパネルを {{total}} 件除外しました。",
+      "noPanels": "{{title}} に条件に合うパネルがないため、アラートだけを分析します。"
     },
     "result": {
       "heading": "分析レポート",
@@ -404,5 +422,15 @@
       "recommendedActions": "推奨アクション",
       "dataGaps": "未取得データ・分析の限界"
     }
+  },
+  "search": {
+    "label": "ダッシュボードを検索",
+    "page": "{{page}} ページ",
+    "next": "次へ",
+    "previous": "前へ",
+    "failed": "一覧の取得に失敗しました。",
+    "retry": "再試行",
+    "loading": "検索中…",
+    "empty": "該当するダッシュボードがありません。"
   }
 }

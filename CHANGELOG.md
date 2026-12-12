@@ -8,11 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Studio discovers metrics after scope input, explains missing prerequisites, remembers the last request and offers a separate new draft action. The editor adapts to narrow screens and supports an expanded preview. Studio and Reports share paged dashboard search.
 - **SSH deployment script (`npm run deploy:grafana:ssh`, `scripts/deploy-plugin-ssh.sh`):** Builds the frontend and one backend binary locally and installs them into a remote Grafana's plugin directory over SSH, with optional `sudo` (prompting once for its password when needed) and Grafana restart, like the maintainer's other plugins. `make test-scripts` tests it.
 
+### Changed
+- Development, CI and releases use Node.js 26.15.0 and Go 1.27.5 (`mise.toml`).
+- The backend uses `grafana-plugin-sdk-go` `v0.303.3` (plugin protocol version 2, as before).
+- The PromQL validator uses the Prometheus parser `v0.317.0` through `parser.NewParser`, with every experimental parser option off as before.
+- The live preview uses `@grafana/scenes` `9.3.4`.
+
 ### Fixed
+- Studio confirms unsaved draft replacement, isolates metadata requests and prevents mismatched scope edits and stale previews. Reports show collection conditions, warn about excluded queries and changed settings, and distinguish missing data from normal metrics.
 - Existing dashboard updates preserve panel query settings when switching visualizations and apply the preview's scope to imported query variables, clearing stale cached choices. Job validation preserves significant whitespace in literal scope values and rejects unsupported scope labels.
 - Legacy Redis passwords require an operator-pinned endpoint with TLS. Re-enter the password in App Config to bind it to the current address and TLS mode. Legacy Grafana tokens use the trusted Grafana base URL, or the default localhost URL when no trusted URL is available.
+
+### Security
+- The backend builds with Go `1.27.5` and `golang.org/x/net` `v0.65.0`, which fix vulnerabilities in `net/http`, HTTP/2, IDNA processing and `mime/multipart` (GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052).
+- `dompurify` is overridden to `3.5.1` under `@grafana/data`, while the build-time `@grafana/*` packages stay on 12.4 (now `12.4.17`).
 
 ## [0.1.0-rc.2] - 2026-11-29
 
@@ -41,14 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English (default) and Japanese (`ja`) UI internationalization via Grafana's shared `i18next` runtime.
 
 ### Changed
-- Development, CI and releases use Node.js 26.15.0 and Go 1.27.5 (`mise.toml`); the backend is built with Go 1.27.5.
-- The backend uses `grafana-plugin-sdk-go` `v0.303.3` (plugin protocol version 2, as before).
-- The PromQL validator uses the Prometheus parser `v0.317.0` through `parser.NewParser`, with every experimental parser option off as before.
-- The live preview uses `@grafana/scenes` `9.3.4`.
+- Development, CI and releases use Node.js 26 and Go 1.27.4 (`mise.toml`).
+- The PromQL validator uses the Prometheus parser `v0.311.3` through `parser.NewParser`, with every experimental parser option off as before.
 
 ### Security
 - Update the Go modules with vulnerabilities reachable from the backend: `google.golang.org/grpc`, OpenTelemetry, `golang.org/x/net`, `golang.org/x/text`, `github.com/klauspost/compress`, `github.com/getkin/kin-openapi` and `github.com/prometheus/prometheus`.
-- Update `golang.org/x/net` to `v0.65.0` for GO-2026-7051 (excessive CPU use in IDNA processing, reachable through `llmclient`).
 
 ## [0.1.0] - 2026-11-22
 

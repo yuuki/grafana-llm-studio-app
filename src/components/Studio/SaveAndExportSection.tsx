@@ -12,6 +12,7 @@ export interface SaveAndExportSectionProps {
   canOptInUpdate: boolean;
   optInUpdateExisting: boolean;
   onChangeOptInUpdateExisting: (checked: boolean) => void;
+  scopeMismatch: boolean;
   canSave: boolean;
   busyState: StudioBusyState;
   onSaveDashboard: () => void;
@@ -27,12 +28,21 @@ export const SaveAndExportSection: React.FC<SaveAndExportSectionProps> = ({
   canOptInUpdate,
   optInUpdateExisting,
   onChangeOptInUpdateExisting,
+  scopeMismatch,
   canSave,
   busyState,
   onSaveDashboard,
   onExportJson,
 }) => (
-  <div style={{ borderTop: '1px solid #2c3235', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+  <div
+    style={{
+      borderTop: '1px solid color-mix(in srgb, currentColor 25%, transparent)',
+      paddingTop: 10,
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 8,
+    }}
+  >
     <Field
       label={
         optInUpdateExisting && canOptInUpdate
@@ -43,7 +53,7 @@ export const SaveAndExportSection: React.FC<SaveAndExportSectionProps> = ({
       <Select
         options={folderOptions}
         value={
-          optInUpdateExisting && canOptInUpdate ? job.importSource?.folderUid ?? '' : selectedFolderUid
+          optInUpdateExisting && canOptInUpdate ? (job.importSource?.folderUid ?? '') : selectedFolderUid
         }
         onChange={(v) => onSelectFolderUid(v.value ?? '')}
         disabled={optInUpdateExisting && canOptInUpdate}
@@ -68,7 +78,7 @@ export const SaveAndExportSection: React.FC<SaveAndExportSectionProps> = ({
         </span>
       </label>
     )}
-    <div style={{ display: 'flex', gap: 8 }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
       <Button onClick={onSaveDashboard} disabled={!canSave}>
         {busyState === 'saving'
           ? t('studio.save.saving')
@@ -76,12 +86,12 @@ export const SaveAndExportSection: React.FC<SaveAndExportSectionProps> = ({
             ? t('studio.save.updateExistingDashboard')
             : t('studio.save.saveNewDashboard')}
       </Button>
-      <Button variant="secondary" onClick={onExportJson} disabled={busyState !== 'idle'}>
+      <Button variant="secondary" onClick={onExportJson} disabled={scopeMismatch || busyState !== 'idle'}>
         {t('studio.save.exportJson')}
       </Button>
     </div>
-    {!canSave && job.currentIR && (
-      <div style={{ fontSize: 12, color: '#9fa7b3' }}>
+    {!canSave && !scopeMismatch && busyState === 'idle' && job.currentIR && (
+      <div style={{ fontSize: 12 }}>
         {t('studio.save.requiresValidationHint', { revision: job.currentIR.revision })}
       </div>
     )}

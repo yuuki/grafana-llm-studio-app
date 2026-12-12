@@ -25,13 +25,14 @@
   },
   "dependencies": {
     "@emotion/css": "11.13.5",
-    "@grafana/data": "12.4.15",
+    "@grafana/data": "12.4.17",
     "@grafana/grafana-foundation-sdk": "0.0.22",
-    "@grafana/i18n": "12.4.15",
-    "@grafana/runtime": "12.4.15",
+    "@grafana/i18n": "12.4.17",
+    "@grafana/runtime": "12.4.17",
     "@grafana/scenes": "9.3.4",
-    "@grafana/schema": "12.4.15",
-    "@grafana/ui": "12.4.15",
+    "@grafana/schema": "12.4.17",
+    "@grafana/ui": "12.4.17",
+    "@prometheus-io/lezer-promql": "0.317.0",
     "i18next": "25.10.10",
     "react": "18.3.1",
     "react-dom": "18.3.1",
@@ -40,7 +41,7 @@
     "rxjs": "7.8.2"
   },
   "devDependencies": {
-    "@grafana/e2e-selectors": "12.4.15",
+    "@grafana/e2e-selectors": "12.4.17",
     "@grafana/eslint-config": "10.0.3",
     "@grafana/plugin-e2e": "4.2.0",
     "@grafana/sign-plugin": "4.0.0",
@@ -67,6 +68,11 @@
     "typescript": "5.9.3",
     "webpack": "5.113.0",
     "webpack-cli": "7.3.3"
+  },
+  "overrides": {
+    "@grafana/data": {
+      "dompurify": "3.5.1"
+    }
   },
   "packageManager": "npm@11.21.3",
   "engines": {

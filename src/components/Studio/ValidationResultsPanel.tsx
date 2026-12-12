@@ -1,12 +1,7 @@
 import React from 'react';
 import { Badge, Button } from '@grafana/ui';
 import { JobSnapshot, PanelValidationResult } from '../../ir/types';
-import {
-  StudioBusyState,
-  StudioTranslateFn,
-  VALIDATION_BADGE_COLOR,
-  VALIDATION_LABEL_KEYS,
-} from './types';
+import { StudioBusyState, StudioTranslateFn, VALIDATION_BADGE_COLOR, VALIDATION_LABEL_KEYS } from './types';
 
 export interface ValidationResultsPanelProps {
   t: StudioTranslateFn;
@@ -29,7 +24,13 @@ export const ValidationResultsPanel: React.FC<ValidationResultsPanelProps> = ({
 }) => (
   <div
     data-testid="studio-validation-results"
-    style={{ borderTop: '1px solid #2c3235', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}
+    style={{
+      borderTop: '1px solid color-mix(in srgb, currentColor 25%, transparent)',
+      paddingTop: 10,
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 6,
+    }}
   >
     <strong>{t('studio.validation.heading')}</strong>
     {validationResults.map((r) => (
@@ -38,11 +39,11 @@ export const ValidationResultsPanel: React.FC<ValidationResultsPanelProps> = ({
         data-testid={`studio-validation-row-${r.panelId}`}
         style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
           <code>{r.panelId}</code>
           <Badge text={t(VALIDATION_LABEL_KEYS[r.category])} color={VALIDATION_BADGE_COLOR[r.category]} />
         </div>
-        {r.errorText && <div style={{ color: '#ff7383' }}>{r.errorText}</div>}
+        {r.errorText && <div style={{ fontWeight: 600 }}>{r.errorText}</div>}
       </div>
     ))}
     {syntaxErrorCount > 0 && job && job.repairAttemptsUsed < job.maxRepairAttempts && (
@@ -58,9 +59,7 @@ export const ValidationResultsPanel: React.FC<ValidationResultsPanelProps> = ({
             : t('studio.validation.repairSyntaxOnly')}
         </Button>
         {!isCatalogFresh && (
-          <div style={{ fontSize: 11, color: '#9fa7b3' }}>
-            {t('studio.validation.repairCatalogRequiredHint')}
-          </div>
+          <div style={{ fontSize: 11 }}>{t('studio.validation.repairCatalogRequiredHint')}</div>
         )}
       </>
     )}
