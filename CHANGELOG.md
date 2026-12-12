@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Existing dashboard updates preserve panel query settings when switching visualizations and apply the preview's scope to imported query variables, clearing stale cached choices. Job validation preserves significant whitespace in literal scope values and rejects unsupported scope labels.
 - Legacy Redis passwords require an operator-pinned endpoint with TLS. Re-enter the password in App Config to bind it to the current address and TLS mode. Legacy Grafana tokens use the trusted Grafana base URL, or the default localhost URL when no trusted URL is available.
 
+### Security
+- The backend builds with Go `1.27.5` and `golang.org/x/net` `v0.64.0`, which fix vulnerabilities in `net/http`, HTTP/2 and `mime/multipart` (GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052).
+- `dompurify` is overridden to `3.5.1` under `@grafana/data`, while the build-time `@grafana/*` packages stay on 12.4 (now `12.4.16`).
+
 ## [0.1.0-rc.2] - 2026-11-29
 
 ### Added
