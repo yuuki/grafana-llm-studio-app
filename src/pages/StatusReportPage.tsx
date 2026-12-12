@@ -1,6 +1,7 @@
+import { Elapsed } from '../components/Studio/Tools';
 import React from 'react';
 import { config, PluginPage } from '@grafana/runtime';
-import { Alert, Spinner } from '@grafana/ui';
+import { Alert, Button, Spinner } from '@grafana/ui';
 import { getKnownStageLabel } from '../components/shared/stageLabels';
 import { EvidenceInspectorPane } from '../components/StatusReport/EvidenceInspectorPane';
 import { ReportControlsPanel } from '../components/StatusReport/ReportControlsPanel';
@@ -13,6 +14,10 @@ export const StatusReportPage: React.FC = () => {
   const currentOrgId = config?.bootData?.user?.orgId ?? 0;
   const wf = useStatusReportWorkflow(currentOrgId, t);
 
+  const selected = wf.history.findIndex((entry) => entry.job.statusReport === wf.report);
+  const prior = selected >= 0 ? wf.history[selected + 1] : undefined;
+  const findings = wf.report?.findings.map((f) => f.severity + ' · ' + f.title) ?? [];
+  const before = prior?.job.statusReport?.findings.map((f) => f.severity + ' · ' + f.title) ?? [];
   const isBusy = wf.busyState !== 'idle';
   const stageText = getKnownStageLabel(wf.liveStage?.stage, t);
 
@@ -70,6 +75,44 @@ export const StatusReportPage: React.FC = () => {
           onCancel={wf.handleCancel}
         />
 
+        {wf.history.length > 0 && (
+          <details>
+            <summary>{t('workflow.reports')}</summary>
+            {wf.history.map((entry, i) => (
+              <div key={i}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={isBusy || !!wf.pendingPayload || selected === i}
+                  onClick={() => wf.showReport(i)}
+                >
+                  {new Date(entry.payload.evidence.collectedAt).toLocaleString()} ·{' '}
+                  {entry.payload.dashboardContext?.title ?? t('report.controls.dashboardAlertsOnly')} ·{' '}
+                  {entry.payload.window}
+                </Button>
+              </div>
+            ))}
+            {prior && wf.report && prior.job.statusReport && (
+              <div>
+                <strong>{t('workflow.changes')}</strong>
+                <p>
+                  {t(`report.status.${prior.job.statusReport.overallStatus}`)} →{' '}
+                  {t(`report.status.${wf.report.overallStatus}`)}
+                </p>
+                {findings
+                  .filter((v) => !before.includes(v))
+                  .map((v, i) => (
+                    <p key={'add' + i}>+ {v}</p>
+                  ))}
+                {before
+                  .filter((v) => !findings.includes(v))
+                  .map((v, i) => (
+                    <p key={'remove' + i}>− {v}</p>
+                  ))}
+              </div>
+            )}
+          </details>
+        )}
         {wf.collectedPayload && (
           <div role="status">
             {t('report.evidence.snapshot', {
@@ -94,6 +137,7 @@ export const StatusReportPage: React.FC = () => {
         {isBusy && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} data-testid="report-progress">
             <Spinner />
+            <Elapsed t={t} />
             <span>
               {stageText ??
                 (wf.busyState === 'collecting'
@@ -112,6 +156,9 @@ export const StatusReportPage: React.FC = () => {
           }}
         >
           <EvidenceInspectorPane
+            key={`${wf.collectedPayload?.evidence.collectedAt}-${wf.jumpSequence}`}
+            sources={wf.sources}
+            report={wf.report}
             t={t}
             collectedPayload={wf.collectedPayload}
             pendingPayload={wf.pendingPayload}

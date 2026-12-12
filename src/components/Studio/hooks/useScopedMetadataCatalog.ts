@@ -33,10 +33,12 @@ export function useScopedMetadataCatalog({
   const [catalog, setCatalog] = useState<MetricCatalogItem[]>([]);
   const [catalogScopeKey, setCatalogScopeKey] = useState<string>('');
   const [catalogTruncated, setCatalogTruncated] = useState(false);
+  const [failure, setFailure] = useState('');
   const [loadingCatalog, setLoadingCatalog] = useState(false);
 
   const currentScopeKey = makeScopeKey(selectedDsUid, scopeLabelName, scopeLabelValue);
-  const isCatalogFresh = catalog.length > 0 && catalogScopeKey === currentScopeKey;
+  const isCatalogFresh =
+    failure !== currentScopeKey && catalog.length > 0 && catalogScopeKey === currentScopeKey;
 
   const cancelRequests = useCallback(() => {
     clearTimeout(timer.current);
@@ -48,6 +50,7 @@ export function useScopedMetadataCatalog({
   const resetMetadata = useCallback(() => {
     cancelRequests();
     setAutoScope('');
+    setFailure('');
     setCatalog([]);
     setCatalogScopeKey('');
     setCatalogTruncated(false);
@@ -67,6 +70,14 @@ export function useScopedMetadataCatalog({
     setAutoScope(value.trim() ? makeScopeKey(selectedDsUid, scopeLabelName, value) : '');
   };
 
+  const restoreScope = (name: string, value: string) => {
+    resetMetadata();
+    setScopeLabelName(name);
+    setScopeLabelValue(value);
+    if (value) {
+      setAutoScope(makeScopeKey(selectedDsUid, name, value));
+    }
+  };
   const changeName = (name: string) => {
     if (scopeLabelName === name) {
       return;
@@ -98,9 +109,6 @@ export function useScopedMetadataCatalog({
         return;
       }
       setScopeLabelValues(vals);
-      if (vals.length > 0 && !scopeLabelValue) {
-        changeValue(vals[0]);
-      }
     } catch (err: unknown) {
       if (!controller.signal.aborted && seq === contextSeqRef.current) {
         setUiError(t('studio.errors.scopeValuesFailed', { error: extractApiError(err) }));
@@ -121,6 +129,7 @@ export function useScopedMetadataCatalog({
     const seq = contextSeqRef.current;
     const targetScopeKey = makeScopeKey(selectedDsUid, scopeLabelName, scopeLabelValue);
 
+    setFailure('');
     setLoadingCatalog(true);
     setUiError(null);
     try {
@@ -138,6 +147,7 @@ export function useScopedMetadataCatalog({
       setCatalogTruncated(res.truncated);
     } catch (err: unknown) {
       if (!controller.signal.aborted && seq === contextSeqRef.current) {
+        setFailure(targetScopeKey);
         setUiError(t('studio.errors.metadataFailed', { error: extractApiError(err) }));
       }
     } finally {
@@ -158,6 +168,16 @@ export function useScopedMetadataCatalog({
   }, [autoScope, currentScopeKey, isCatalogFresh, selectedDsUid]);
 
   return {
+    catalogState: loadingCatalog
+      ? 'loading'
+      : failure === currentScopeKey
+        ? 'failed'
+        : catalogScopeKey !== currentScopeKey
+          ? 'idle'
+          : catalog.length
+            ? 'ready'
+            : 'empty',
+    restoreScope,
     changeName,
     changeValue,
     scopeLabelName,

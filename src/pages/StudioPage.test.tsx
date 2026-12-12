@@ -37,6 +37,7 @@ const mockFetchPublicConfig = jest.fn(async (..._args: unknown[]) => ({
   enableSseProgress: false,
   mockBanner: true,
 }));
+const mockGetJob = jest.fn();
 const mockGenerateDraft = jest.fn();
 const mockImportDraft = jest.fn();
 const mockPatchDraft = jest.fn();
@@ -46,6 +47,7 @@ const mockCancelDraftJob = jest.fn();
 
 jest.mock('../api/studioClient', () => ({
   fetchPublicConfig: (...args: unknown[]) => mockFetchPublicConfig(...args),
+  getJob: (...args: unknown[]) => mockGetJob(...args),
   generateDraft: (...args: unknown[]) => mockGenerateDraft(...args),
   importDraft: (...args: unknown[]) => mockImportDraft(...args),
   patchDraft: (...args: unknown[]) => mockPatchDraft(...args),
@@ -219,6 +221,7 @@ describe.each(SUPPORTED_LOCALES)(
   (locale) => {
     beforeEach(async () => {
       await setStudioLocale(locale);
+      sessionStorage.clear();
       sceneMountCount = 0;
       sceneUnmountCount = 0;
       mockBuildPreviewScene.mockClear();
@@ -229,6 +232,150 @@ describe.each(SUPPORTED_LOCALES)(
 
     afterAll(async () => {
       await setStudioLocale(DEFAULT_LOCALE);
+    });
+
+    test('rechecks empty panels, supports forced refresh, expires cached successes and honors expanded controls', async () => {
+      const req = { panelId: 'panel-req', queryHash: await computeQueryHash(REQ_EXPR), category: 'ok' };
+      const err = {
+        panelId: 'panel-err',
+        queryHash: await computeQueryHash(ERR_EXPR_V1),
+        category: 'empty_result',
+      };
+      mockRunDryRunValidation
+        .mockResolvedValueOnce([req, err])
+        .mockResolvedValueOnce([err])
+        .mockResolvedValue([req, err]);
+      mockGenerateDraft.mockResolvedValueOnce(makeTwoPanelJob('cache', 1, ERR_EXPR_V1));
+      render(<StudioPage />);
+      await setupScopeAndCatalog();
+      fireEvent.keyDown(screen.getByPlaceholderText(t('studio.prompt.placeholder')), {
+        key: 'Enter',
+        ctrlKey: true,
+      });
+      await screen.findByTestId('studio-job-revision');
+      const check = async (index: number, force = false) => {
+        fireEvent.click(
+          screen.getByText(t(force ? 'workflow.recheck' : 'studio.rightPane.validateAndPreview'))
+        );
+        await waitFor(() => expect(mockBuildPreviewScene).toHaveBeenCalledTimes(index));
+      };
+      await check(1);
+      fireEvent.click(screen.getByText(t('studio.rightPane.expand')));
+      expect((screen.getByText(t('studio.save.saveNewDashboard')) as HTMLButtonElement).disabled).toBe(false);
+      await check(2);
+      expect(mockRunDryRunValidation.mock.calls[1][1].onlyPanelIds).toEqual(['panel-err']);
+      await check(3, true);
+      expect(mockRunDryRunValidation.mock.calls[2][1].onlyPanelIds).toHaveLength(2);
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 61000);
+      try {
+        await check(4);
+        expect(mockRunDryRunValidation.mock.calls[3][1].onlyPanelIds).toHaveLength(2);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    test('resumes only an owned draft for the selected datasource and requires validation', async () => {
+      const draft = makeTwoPanelJob('recover-this', 1, ERR_EXPR_V1);
+      mockGenerateDraft.mockResolvedValueOnce(draft);
+      const page = render(<StudioPage />);
+      await setupScopeAndCatalog();
+      fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
+      await screen.findByTestId('studio-job-revision');
+      page.unmount();
+      expect(sessionStorage.length).toBe(1);
+      expect(sessionStorage.getItem(sessionStorage.key(0)!)).toBe('recover-this');
+      mockGetJob.mockResolvedValueOnce({ ...draft, datasourceUid: 'other' }).mockResolvedValueOnce(draft);
+      render(<StudioPage />);
+      fireEvent.click(await screen.findByText(t('workflow.resume')));
+      await screen.findByText(t('workflow.unavailable'));
+      expect(screen.queryByTestId('studio-job-revision')).toBeNull();
+      fireEvent.click(screen.getByText(t('workflow.resume')));
+      await screen.findByTestId('studio-job-revision');
+      expect(mockGetJob).toHaveBeenCalledWith('recover-this', expect.any(AbortSignal));
+      expect(mockRunDryRunValidation).not.toHaveBeenCalled();
+      expect((screen.getByText(t('studio.save.saveNewDashboard')) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test('handoff with an unavailable datasource never falls back to a different source', async () => {
+      mockLocationSearch = '?datasource=removed&scopeLabel=job&scopeValue=api';
+      try {
+        render(<StudioPage />);
+        expect(await screen.findByText(t('workflow.missingDs', { uid: 'removed' }))).toBeTruthy();
+        expect((screen.getByText(t('studio.catalog.fetch')) as HTMLButtonElement).disabled).toBe(true);
+      } finally {
+        mockLocationSearch = '';
+      }
+    });
+
+    test('undo and redo revalidate the historical IR as a new copy', async () => {
+      const old = makeTwoPanelJob('old', 1, ERR_EXPR_V1),
+        next = makeTwoPanelJob('old', 2, ERR_EXPR_V2);
+      mockGenerateDraft.mockResolvedValueOnce(old);
+      mockPatchDraft.mockResolvedValueOnce(next);
+      mockUndoDraft.mockResolvedValueOnce(old);
+      mockImportDraft.mockResolvedValueOnce(makeTwoPanelJob('copy', 1, ERR_EXPR_V2));
+      render(<StudioPage />);
+      await setupScopeAndCatalog();
+      fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
+      await screen.findByTestId('studio-job-revision');
+      fireEvent.change(screen.getByPlaceholderText(t('studio.prompt.placeholder')), {
+        target: { value: 'shorter' },
+      });
+      fireEvent.click(screen.getByText(t('studio.actions.applyPatch')));
+      fireEvent.click(await screen.findByText(t('studio.actions.undo')));
+      const redo = await screen.findByText(t('workflow.redo'));
+      const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+      try {
+        fireEvent.click(redo);
+        await waitFor(() =>
+          expect(mockImportDraft).toHaveBeenCalledWith(
+            { datasourceUid: 'prom-main', queryKind: undefined, scope: old.scope, draft: next.currentIR },
+            expect.any(AbortSignal)
+          )
+        );
+      } finally {
+        confirm.mockRestore();
+      }
+      expect(mockBuildPreviewScene).not.toHaveBeenCalled();
+      mockImportDraft.mockClear();
+    });
+
+    test('edits title and range before saving and uses the displayed settings for validation', async () => {
+      mockGenerateDraft.mockResolvedValueOnce(makeTwoPanelJob('metadata', 1, ERR_EXPR_V1));
+      mockRunDryRunValidation.mockResolvedValue([
+        { panelId: 'panel-req', queryHash: await computeQueryHash(REQ_EXPR), category: 'ok' },
+        { panelId: 'panel-err', queryHash: await computeQueryHash(ERR_EXPR_V1), category: 'ok' },
+      ]);
+      mockCreateNewDashboard.mockResolvedValueOnce({ uid: 'new', revision: 1, url: '/d/new' });
+      render(<StudioPage />);
+      await setupScopeAndCatalog();
+      fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
+      await screen.findByTestId('studio-job-revision');
+      const save = screen.getByText(t('studio.save.saveNewDashboard')) as HTMLButtonElement;
+      fireEvent.click(screen.getByText(t('studio.rightPane.validateAndPreview')));
+      await waitFor(() => expect(save.disabled).toBe(false));
+      fireEvent.change(screen.getByLabelText(t('workflow.range')), { target: { value: 'now-6h' } });
+      expect(save.disabled).toBe(true);
+      fireEvent.change(screen.getByLabelText(t('workflow.title')), {
+        target: { value: 'Checkout dashboard' },
+      });
+      fireEvent.click(screen.getByText(t('studio.rightPane.validateAndPreview')));
+      await waitFor(() => expect(save.disabled).toBe(false));
+      fireEvent.change(screen.getByLabelText(t('workflow.title')), { target: { value: '<bad>' } });
+      expect(save.disabled).toBe(true);
+      fireEvent.change(screen.getByLabelText(t('workflow.title')), {
+        target: { value: 'Checkout dashboard' },
+      });
+      fireEvent.click(save);
+      await screen.findByTestId('studio-saved-uid');
+      expect(mockCreateNewDashboard.mock.calls.at(-1)?.[0].spec).toEqual(
+        mockBuildPreviewScene.mock.calls.at(-1)?.[0]
+      );
+      expect(mockCreateNewDashboard.mock.calls.at(-1)?.[0].spec).toMatchObject({
+        title: 'Checkout dashboard',
+        timeRange: { from: 'now-6h' },
+      });
     });
 
     test('scheduled metrics survive concurrent value lookup and label changes clear stale choices', async () => {
@@ -245,14 +392,14 @@ describe.each(SUPPORTED_LOCALES)(
       fireEvent.change(field, { target: { value: 'checkout-api' } });
       await screen.findByText(t('studio.catalog.fetching'));
       fireEvent.click(screen.getByText(t('studio.scope.fetchValues')));
-      await screen.findByRole('option', { name: 'checkout-api' });
+      await waitFor(() => expect(field.list?.options[0].value).toBe('checkout-api'));
       await act(async () => finish());
       expect((screen.getByText(t('studio.catalog.fetch')) as HTMLButtonElement).disabled).toBe(false);
       fireEvent.change(screen.getByLabelText(t('studio.scope.labelName')), {
         target: { value: 'namespace' },
       });
       expect(field.value).toBe('');
-      expect(screen.queryByRole('option', { name: 'checkout-api' })).toBeNull();
+      expect(field.list?.options.length).toBe(0);
     });
 
     test('cancelling a datasource switch keeps the draft and accepting clears it', async () => {
@@ -270,7 +417,7 @@ describe.each(SUPPORTED_LOCALES)(
       confirm.mockRestore();
       expect(select.value).toBe('alt');
       expect(screen.queryByTestId('studio-job-revision')).toBeNull();
-      expect(screen.getByTestId('studio-catalog-count').textContent).toBe('0');
+      expect(screen.getByText(t('workflow.idle'))).toBeTruthy();
     });
 
     test('a fresh catalog for another service cannot be used to patch or save a draft', async () => {
@@ -313,7 +460,7 @@ describe.each(SUPPORTED_LOCALES)(
 
       // Generate draft -> Scene MUST NOT be constructed or queried yet.
       fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
-      await waitFor(() => expect(screen.getByText('awaiting_preview')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(t('studio.progress.stage.awaiting_preview'))).toBeTruthy());
       expect(mockBuildPreviewScene).not.toHaveBeenCalled();
       expect(mockRunDryRunValidation).not.toHaveBeenCalled();
 
@@ -358,7 +505,7 @@ describe.each(SUPPORTED_LOCALES)(
       await setupScopeAndCatalog();
 
       fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
-      await waitFor(() => expect(screen.getByText('awaiting_preview')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(t('studio.progress.stage.awaiting_preview'))).toBeTruthy());
 
       fireEvent.click(screen.getByText(t('studio.rightPane.validateAndPreview')));
       await waitFor(() => expect(screen.getByText(t('studio.errors.validationBlocked'))).toBeTruthy());
@@ -386,7 +533,7 @@ describe.each(SUPPORTED_LOCALES)(
       await setupScopeAndCatalog();
 
       fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
-      await waitFor(() => expect(screen.getByText('awaiting_preview')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(t('studio.progress.stage.awaiting_preview'))).toBeTruthy());
 
       fireEvent.click(screen.getByText(t('studio.rightPane.validateAndPreview')));
       await waitFor(() => expect(screen.getByTestId('mock-scene-canvas')).toBeTruthy());
@@ -430,7 +577,7 @@ describe.each(SUPPORTED_LOCALES)(
 
       // Generate + initial validate (both panels validated)
       fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
-      await waitFor(() => expect(screen.getByText('awaiting_preview')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(t('studio.progress.stage.awaiting_preview'))).toBeTruthy());
       fireEvent.click(screen.getByText(t('studio.rightPane.validateAndPreview')));
       await waitFor(() => expect(screen.getByTestId('mock-scene-canvas')).toBeTruthy());
       expect(mockRunDryRunValidation).toHaveBeenNthCalledWith(

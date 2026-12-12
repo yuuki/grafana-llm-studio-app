@@ -19,7 +19,7 @@ import {
   ScopeFilter,
 } from '../ir/types';
 import { collectGrafanaAlertingEvidence } from '../report/alertsCollector';
-import { extractDashboardReportQueries } from '../report/dashboardExtractor';
+import { Exclusion, extractDashboardReportQueries } from '../report/dashboardExtractor';
 import { copyTextWithFallback, formatStatusReportMarkdown } from '../report/markdownExport';
 import { collectDashboardMetricEvidence } from '../report/metricsCollector';
 import { redactAndBoundAnalyzePayload } from '../report/redact';
@@ -27,7 +27,19 @@ import { downloadBlob } from '../utils/downloadBlob';
 
 type TranslateFn = (key: TranslationKey, vars?: Record<string, string | number>) => string;
 
+export interface ReportSources {
+  uid: string;
+  exclusions: Exclusion[];
+  sourceIds?: Record<string, number>;
+}
+interface ReportRecord {
+  job: JobSnapshot;
+  payload: AnalyzeStatusPayload;
+  sources?: ReportSources;
+  redactions: number;
+}
 interface DashboardReportEvidence {
+  sources?: ReportSources;
   metrics: AnalyzeStatusPayload['evidence']['metrics'];
   dashboardContext?: AnalyzeStatusPayload['dashboardContext'];
   queriedDatasourceUid: string;
@@ -73,6 +85,7 @@ async function collectDashboardReportEvidence(
       message: translate('report.evidence.noPanels', { title: extracted.dashboardTitle }),
     });
     return {
+      sources: { uid: selectedDashboardUid, exclusions: extracted.exclusions },
       metrics: [],
       dashboardContext: undefined,
       queriedDatasourceUid: selectedDsUid,
@@ -91,6 +104,7 @@ async function collectDashboardReportEvidence(
     appendBoundedWarning(warnings, { code: mw.code, message: mw.message });
   }
   return {
+    sources: { uid: selectedDashboardUid, exclusions: extracted.exclusions, sourceIds: metricRes.sourceIds },
     metrics: metricRes.metrics,
     dashboardContext: {
       uid: selectedDashboardUid,
@@ -167,6 +181,8 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     setPendingPayload(null);
     setStale(true);
   };
+  const [history, setHistory] = useState<ReportRecord[]>([]);
+  const [sources, setSources] = useState<ReportSources>();
   const [job, setJob] = useState<JobSnapshot | null>(null);
   const [highlightedEvidenceId, setHighlightedEvidenceId] = useState<string | null>(null);
   const [uiError, setUiError] = useState<string | null>(null);
@@ -189,6 +205,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     setPendingPayload(null);
     setCollectedPayload(null);
     setRedactionCount(0);
+    setSources(undefined);
     setJob(null);
     setHighlightedEvidenceId(null);
     setUiError(null);
@@ -202,6 +219,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     if (orgChanged || prevContextKeyRef.current !== key) {
       prevOrgIdRef.current = currentOrgId;
       prevContextKeyRef.current = key;
+      setHistory([]);
       resetReportState();
       if (orgChanged) {
         setPublicCfg(null);
@@ -259,7 +277,13 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
   }, [scopeLabelName, scopeLabelValue]);
 
   const sendPayloadToBackend = useCallback(
-    async (payload: AnalyzeStatusPayload, opSeq: number, ctrl: AbortController) => {
+    async (
+      payload: AnalyzeStatusPayload,
+      opSeq: number,
+      ctrl: AbortController,
+      links: ReportSources | undefined,
+      redactions: number
+    ) => {
       setBusyState('analyzing');
       setLiveStage(null);
       setUiError(null);
@@ -283,6 +307,9 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
         }
         inFlightJobIdRef.current = null;
         setLiveStage(null);
+        if (snap.statusReport) {
+          setHistory((old) => [{ job: snap, payload, sources: links, redactions }, ...old].slice(0, 10));
+        }
         setJob(snap);
         setPendingPayload(null);
         setBusyState('idle');
@@ -318,6 +345,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     setLiveStage(null);
     setUiError(null);
     setCopyNotice(null);
+    setSources(undefined);
     setJob(null);
     setPendingPayload(null);
     setCollectedPayload(null);
@@ -333,7 +361,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
       });
 
       const warnings: CollectionWarningItem[] = [...alertRes.warnings];
-      const dashEvidence = selectedDashboardUid
+      const dashEvidence: DashboardReportEvidence = selectedDashboardUid
         ? await collectDashboardReportEvidence(
             selectedDashboardUid,
             selectedDsUid,
@@ -380,6 +408,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
       });
 
       const bounded = redactAndBoundAnalyzePayload(rawPayload);
+      setSources(dashEvidence.sources);
       setCollectedPayload(bounded.payload);
       setRedactionCount(bounded.redactionCount);
 
@@ -389,7 +418,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
         return;
       }
 
-      await sendPayloadToBackend(bounded.payload, opSeq, ctrl);
+      await sendPayloadToBackend(bounded.payload, opSeq, ctrl, dashEvidence.sources, bounded.redactionCount);
     } catch (err) {
       if (opSeqRef.current !== opSeq) {
         return;
@@ -426,8 +455,8 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    await sendPayloadToBackend(pendingPayload, opSeq, ctrl);
-  }, [pendingPayload, sendPayloadToBackend]);
+    await sendPayloadToBackend(pendingPayload, opSeq, ctrl, sources, redactionCount);
+  }, [pendingPayload, sendPayloadToBackend, sources, redactionCount]);
 
   const handleDiscardPreview = useCallback(() => {
     setPendingPayload(null);
@@ -452,18 +481,19 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     }
   }, []);
 
+  const [jumpSequence, setJumpSequence] = useState(0);
   const handleJumpToEvidence = useCallback((evidenceId: string) => {
     setHighlightedEvidenceId(evidenceId);
-    const el = evidenceCardRefs.current[evidenceId];
-    if (el) {
-      if (typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-      if (typeof el.focus === 'function') {
-        el.focus({ preventScroll: true });
-      }
-    }
+    setJumpSequence((previous) => previous + 1);
   }, []);
+  useEffect(() => {
+    if (!highlightedEvidenceId) {
+      return;
+    }
+    const el = evidenceCardRefs.current[highlightedEvidenceId];
+    el?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    el?.focus?.({ preventScroll: true });
+  }, [highlightedEvidenceId, jumpSequence]);
 
   const report = job?.statusReport ?? null;
 
@@ -534,6 +564,22 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
   }, [collectedPayload, report, selectedDsUid]);
 
   return {
+    history,
+    sources,
+    showReport: (index: number) => {
+      const entry = history[index];
+      if (!entry || busyState !== 'idle' || pendingPayload) {
+        return;
+      }
+      setJob(entry.job);
+      setCollectedPayload(entry.payload);
+      setSources(entry.sources);
+      setHighlightedEvidenceId(null);
+      setRedactionCount(entry.redactions);
+      setStale(true);
+      setCopyNotice(null);
+      setUiError(null);
+    },
     publicCfg,
     allowedDatasources,
     selectedDsUid,
@@ -548,6 +594,9 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     },
     scopeLabelName,
     setScopeLabelName: (val: string) => {
+      if (val !== scopeLabelName) {
+        setScopeLabelValue('');
+      }
       setScopeLabelName(val);
       invalidateCollection();
     },
@@ -600,6 +649,7 @@ export function useStatusReportWorkflow(currentOrgId: number, t: TranslateFn) {
     handleConfirmPreviewSend,
     handleDiscardPreview,
     handleCancel,
+    jumpSequence,
     handleJumpToEvidence,
     handleCopyMarkdown,
     handleDownloadMarkdown,

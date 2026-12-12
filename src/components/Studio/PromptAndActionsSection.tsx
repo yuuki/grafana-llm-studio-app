@@ -70,6 +70,20 @@ export const PromptAndActionsSection: React.FC<PromptAndActionsSectionProps> = (
     )}
     <Field label={t('studio.prompt.label')}>
       <TextArea
+        id="studio-prompt"
+        onKeyDown={(e) => {
+          if (
+            !e.nativeEvent.isComposing &&
+            (e.ctrlKey || e.metaKey) &&
+            e.key === 'Enter' &&
+            busyState === 'idle' &&
+            isCatalogFresh &&
+            promptText.trim()
+          ) {
+            e.preventDefault();
+            onGenerateOrPatch();
+          }
+        }}
         rows={3}
         value={promptText}
         onChange={(e) => onChangePromptText(e.currentTarget.value)}
@@ -100,6 +114,7 @@ export const PromptAndActionsSection: React.FC<PromptAndActionsSectionProps> = (
       )}
     </div>
 
+    <small>{t('workflow.shortcut')}</small>
     {hint && busyState === 'idle' && <small role="status">{hint}</small>}
     {liveStage && (busyState === 'generating' || busyState === 'patching' || busyState === 'repairing') && (
       <div

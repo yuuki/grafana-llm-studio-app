@@ -1,4 +1,4 @@
-import { MutableRefObject, useCallback, useMemo, useRef, useState } from 'react';
+import { ReactNode, MutableRefObject, useCallback, useMemo, useRef, useState } from 'react';
 import { EmbeddedScene } from '@grafana/scenes';
 import { extractApiError } from '../../../api/studioClient';
 import { AllowedDatasourceOption } from '../../../datasource/allowlist';
@@ -19,6 +19,7 @@ import {
 } from '../types';
 
 export interface UseStudioValidationPreviewParams {
+  panelAction: (id: string) => ReactNode;
   job: JobSnapshot | null;
   selectedDatasource: AllowedDatasourceOption | null;
   publicCfg: PublicConfig | null;
@@ -59,7 +60,8 @@ async function findPanelsNeedingValidation(
       cachedEntry!.rawQueryHash === expectedHash &&
       cachedEntry!.varsFingerprint === varsFingerprint &&
       prevResult!.queryHash === expectedHash &&
-      !BLOCKING_CATEGORIES.has(cachedEntry!.category);
+      cachedEntry!.category === 'ok' &&
+      Date.now() - cachedEntry!.checkedAt < 60000;
     if (!cachedClean) {
       panelsNeedingValidation.push(panel.id);
     }
@@ -72,12 +74,17 @@ function syncValidatedFingerprintsCache(
   targetJobId: string,
   varsFingerprint: string,
   mergedResults: PanelValidationResult[],
-  panelHashMap: Map<string, string>
+  panelHashMap: Map<string, string>,
+  refreshed: string[]
 ): void {
   // Sync cache entries for the current jobId and current panel set.
+  const previous = new Map(cacheMap);
   cacheMap.clear();
   for (const r of mergedResults) {
     cacheMap.set(`${targetJobId}:${r.panelId}`, {
+      checkedAt: refreshed.includes(r.panelId)
+        ? Date.now()
+        : (previous.get(`${targetJobId}:${r.panelId}`)?.checkedAt ?? 0),
       rawQueryHash: panelHashMap.get(r.panelId) ?? r.queryHash,
       varsFingerprint,
       category: r.category,
@@ -86,6 +93,7 @@ function syncValidatedFingerprintsCache(
 }
 
 export function useStudioValidationPreview({
+  panelAction,
   job,
   selectedDatasource,
   publicCfg,
@@ -128,7 +136,7 @@ export function useStudioValidationPreview({
    * ONLY for panels whose (queryHash, variablesFingerprint) changed or were not previously validated cleanly (H-9).
    * Blocks Scenes construction and Save if any panel has a blocking error (C-2).
    */
-  const handleValidateAndPreview = async () => {
+  const handleValidateAndPreview = async (force = false) => {
     if (!job?.currentIR || !selectedDatasource || busyState !== 'idle') {
       return;
     }
@@ -157,7 +165,7 @@ export function useStudioValidationPreview({
         targetJobId,
         varsFingerprint,
         validationResults,
-        validatedFingerprintsRef.current
+        force ? new Map() : validatedFingerprintsRef.current
       );
 
       const freshResults =
@@ -183,7 +191,8 @@ export function useStudioValidationPreview({
         targetJobId,
         varsFingerprint,
         mergedResults,
-        panelHashMap
+        panelHashMap,
+        panelsNeedingValidation
       );
       setResultsMeta({ jobId: targetJobId, revision: targetRevision });
       setValidationResults(mergedResults);
@@ -198,7 +207,7 @@ export function useStudioValidationPreview({
         return;
       }
 
-      const scene = buildPreviewScene(normalized, { maxDataPoints: 200 });
+      const scene = buildPreviewScene(normalized, { maxDataPoints: 200, panelAction });
       setPreviewSpec(normalized);
       setPreviewScene(scene);
       setPreviewMeta({ jobId: targetJobId, revision: targetRevision });
@@ -238,6 +247,7 @@ export function useStudioValidationPreview({
   }, [currentIR, jobScope, selectedDatasource, maxPanels]);
 
   return {
+    checkedAt: (id: string) => validatedFingerprintsRef.current.get(`${job?.jobId}:${id}`)?.checkedAt,
     validationResults: currentResults,
     setValidationResults,
     previewSpec,

@@ -6,6 +6,8 @@ import { StudioBusyState, StudioTranslateFn, VALIDATION_BADGE_COLOR, VALIDATION_
 export interface ValidationResultsPanelProps {
   t: StudioTranslateFn;
   validationResults: PanelValidationResult[];
+  checkedAt: (id: string) => number | undefined;
+  onTarget: (id: string) => void;
   syntaxErrorCount: number;
   job: JobSnapshot | null;
   busyState: StudioBusyState;
@@ -16,6 +18,8 @@ export interface ValidationResultsPanelProps {
 export const ValidationResultsPanel: React.FC<ValidationResultsPanelProps> = ({
   t,
   validationResults,
+  checkedAt,
+  onTarget,
   syntaxErrorCount,
   job,
   busyState,
@@ -40,9 +44,24 @@ export const ValidationResultsPanel: React.FC<ValidationResultsPanelProps> = ({
         style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
-          <code>{r.panelId}</code>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busyState !== 'idle'}
+            onClick={() => onTarget(r.panelId)}
+          >
+            {job?.currentIR?.panels.find((p) => p.id === r.panelId)?.title ?? r.panelId}
+          </Button>
           <Badge text={t(VALIDATION_LABEL_KEYS[r.category])} color={VALIDATION_BADGE_COLOR[r.category]} />
         </div>
+        <span>
+          {t('workflow.checked', {
+            time: new Date(checkedAt(r.panelId) ?? 0).toLocaleTimeString(),
+            count: r.seriesCount ?? '—',
+            ms: r.durationMs ?? '—',
+          })}
+        </span>
+        {r.category !== 'ok' && <span>{t(`workflow.${r.category}`)}</span>}
         {r.errorText && <div style={{ fontWeight: 600 }}>{r.errorText}</div>}
       </div>
     ))}
