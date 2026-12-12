@@ -10,6 +10,7 @@ import (
 
 	"github.com/sashabaranov/go-openai"
 	"github.com/yuuki/grafana-llm-studio-app/pkg/ir"
+	"github.com/yuuki/grafana-llm-studio-app/pkg/query"
 )
 
 const (
@@ -82,8 +83,9 @@ func isBidiControl(r rune) bool {
 // SanitizeScope sanitizes a ScopeFilter so untrusted scope values cannot inject prompts
 // or exceed prompt size budgets.
 func SanitizeScope(scope *ir.ScopeFilter) *ir.ScopeFilter {
-	if scope == nil {
-		return nil
+	if query.ValidateScopeFilter(scope) == nil {
+		// Preserve significant whitespace in validated label values sent to the model.
+		return query.NormalizeScope(scope)
 	}
 	name := strings.TrimSpace(scope.LabelName)
 	val := SanitizeUntrustedText(scope.LabelValue, MaxScopeValueRunes)

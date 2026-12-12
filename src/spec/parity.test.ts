@@ -606,6 +606,17 @@ describe('Scenes and Foundation SDK adapter parity', () => {
       ],
     };
 
+    expect(() => normalizeDashboardIR(scopedDoc, resolvedDs, 6, {
+      labelName: 'x'.repeat(65),
+      labelValue: 'checkout-api',
+    })).toThrow();
+
+    const quoted = normalizeDashboardIR(scopedDoc, resolvedDs, 6, {
+      labelName: 'service',
+      labelValue: "team's API",
+    });
+    expect(quoted.variables[0].query).toBe(`label_values(http_requests_total{service="team's API"}, instance)`);
+
     const spec = normalizeDashboardIR(scopedDoc, resolvedDs, 6, {
       labelName: 'service',
       labelValue: 'checkout-api',

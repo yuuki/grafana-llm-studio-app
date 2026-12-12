@@ -93,14 +93,14 @@ func ValidateScopeFilter(scope *ir.ScopeFilter) error {
 	if name == "" && val == "" {
 		return nil
 	}
-	if !ValidPromLabelName.MatchString(name) || name == "__name__" {
+	if len(name) > 64 || !ValidPromLabelName.MatchString(name) || name == "__name__" {
 		return fmt.Errorf("%w: invalid scope label name %q", ErrPolicyViolation, scope.LabelName)
 	}
 	if val == "" || !utf8.ValidString(val) || utf8.RuneCountInString(val) > 128 {
 		return fmt.Errorf("%w: scope label value must be valid UTF-8 (1..128 runes)", ErrPolicyViolation)
 	}
 	for _, r := range val {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
 			return fmt.Errorf("%w: scope label value contains forbidden control character", ErrPolicyViolation)
 		}
 	}

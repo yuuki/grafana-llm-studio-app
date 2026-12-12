@@ -134,6 +134,7 @@
     "errors": {
       "initFailed": "初期化に失敗しました（App Config で許可データソースと LLM モードを確認してください）: {{error}}",
       "scopeValuesFailed": "スコープ値取得エラー: {{error}}",
+      "invalidVariableScope": "ダッシュボード変数のスコープに使用できないラベル名または値です。",
       "scopeRequired": "データソースと対象スコープ値（例: checkout-api）を指定してください。",
       "metadataFailed": "メタデータ取得エラー: {{error}}",
       "datasourceRequired": "許可された Prometheus データソースを選択してください。",

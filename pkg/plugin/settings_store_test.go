@@ -20,6 +20,33 @@ import (
 	"github.com/yuuki/grafana-llm-studio-app/pkg/plugin"
 )
 
+func TestLoadSettings_LegacyCredentialDestinations(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		config    string
+		secretKey string
+		opts      plugin.LoadOptions
+		wantOK    bool
+	}{
+		{"redis unpinned", `{"jobStoreBackend":"redis","redisAddr":"redis:6379","redisTls":true}`, "redisPassword", plugin.LoadOptions{}, false},
+		{"redis pinned without TLS", `{"jobStoreBackend":"redis","redisAddr":"redis:6379"}`, "redisPassword", plugin.LoadOptions{PinnedRedisAddr: "redis:6379"}, false},
+		{"redis pinned with TLS", `{"jobStoreBackend":"redis","redisTls":true}`, "redisPassword", plugin.LoadOptions{PinnedRedisAddr: "redis:6379"}, true},
+		{"grafana custom loopback", `{"grafanaUrl":"http://localhost:8080"}`, "llmServiceAccountToken", plugin.LoadOptions{}, false},
+		{"grafana default", `{}`, "llmServiceAccountToken", plugin.LoadOptions{}, true},
+		{"grafana pinned", `{}`, "llmServiceAccountToken", plugin.LoadOptions{TrustedGrafanaAppURL: "https://grafana.example/studio"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := plugin.LoadSettingsWithOptions(backend.AppInstanceSettings{
+				JSONData:                []byte(tc.config),
+				DecryptedSecureJSONData: map[string]string{tc.secretKey: "legacy-value"},
+			}, tc.opts)
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("expected success=%t, got %v", tc.wantOK, err)
+			}
+		})
+	}
+}
+
 func TestLoadSettings_JobStoreValidation(t *testing.T) {
 	// Default jobStoreBackend is memory with 30m TTL.
 	s, err := plugin.LoadSettings(backend.AppInstanceSettings{
@@ -228,6 +255,10 @@ func TestApp_MultiReplicaRedisJobStoreHTTPAndSecretIsolation(t *testing.T) {
 	mr := miniredis.RunT(t)
 	mr.RequireAuth("super-secret-redis-pass-999")
 	redisAddr := mr.Addr()
+	boundPassword, err := plugin.EncodeBoundRedisPassword(redisAddr, false, "super-secret-redis-pass-999")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	appSettings := backend.AppInstanceSettings{
 		JSONData: []byte(`{
@@ -240,7 +271,7 @@ func TestApp_MultiReplicaRedisJobStoreHTTPAndSecretIsolation(t *testing.T) {
 			"jobTtlMinutes": 45
 		}`),
 		DecryptedSecureJSONData: map[string]string{
-			"redisPassword":          "super-secret-redis-pass-999",
+			"redisPassword":          boundPassword,
 			"llmServiceAccountToken": "glsa_secret_token",
 		},
 	}
