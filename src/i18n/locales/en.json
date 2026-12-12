@@ -202,7 +202,9 @@
     },
     "datasource": {
       "fieldset": "Datasource Allowlist (MVP: Single Organization, Prometheus-Compatible)",
-      "allowedUidsLabel": "Allowed Prometheus / VictoriaMetrics Datasource UIDs (comma-separated)",
+      "allowedUidsLabel": "Allowed Prometheus / VictoriaMetrics datasources",
+      "placeholder": "Search by name or UID (select one or more)",
+      "customUid": "Add entered UIDs (comma-separated)",
       "allowedUidsDescription": "Only datasources listed here can be selected in Studio. The LLM can never specify arbitrary datasource UIDs.",
       "dialectsLabel": "Datasource Query Dialect Overrides (Optional)",
       "dialectsDescription": "Pin a datasource UID to MetricsQL (e.g., VictoriaMetrics connected via Grafana's built-in Prometheus datasource) or PromQL. Leave Auto to infer from the datasource plugin type.",

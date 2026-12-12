@@ -6,8 +6,14 @@ import { DEFAULT_LOCALE, setStudioLocale, SUPPORTED_LOCALES, t } from '../../i18
 import { AppConfig, StudioJsonData } from './AppConfig';
 
 const mockFetch = jest.fn();
+const mockGetList = jest.fn(() => [
+  { uid: 'prom-main', name: 'Prometheus Main', type: 'prometheus' },
+  { uid: 'vm-prod', name: 'Production', type: 'victoriametrics-metrics-datasource' },
+  { uid: 'logs', name: 'Logs', type: 'loki' },
+]);
 
 jest.mock('@grafana/runtime', () => ({
+  getDataSourceSrv: () => ({ getList: mockGetList }),
   getBackendSrv: () => ({
     fetch: mockFetch,
   }),
@@ -60,6 +66,31 @@ jest.mock('@grafana/ui', () => ({
     </fieldset>
   ),
   Input: (props: React.InputHTMLAttributes<HTMLInputElement>) => <input {...props} />,
+  MultiCombobox: ({
+    options,
+    value,
+    onChange,
+  }: {
+    options: Array<{ label: string; value: string }>;
+    value: string[];
+    onChange: (selected: Array<{ value: string }>) => void;
+  }) => (
+    <div>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value.includes(o.value)}
+          onClick={() => onChange([...value.map((uid) => ({ value: uid })), o])}
+        >
+          {o.label}
+        </button>
+      ))}
+      <button type="button" onClick={() => onChange([])}>
+        Clear all
+      </button>
+    </div>
+  ),
   SecretInput: ({
     isConfigured,
     value,
@@ -210,6 +241,34 @@ describe.each(SUPPORTED_LOCALES)(
       expect(mockFetch.mock.calls[0][0].data.jsonData.reasoningEffort).toBe('low');
     });
 
+    test('selects multiple compatible datasources and saves only selected UIDs and dialects', async () => {
+      const plugin = makePlugin({
+        allowedDatasourceUids: ['prom-main', 'unlisted'],
+        datasourceDialects: { 'prom-main': 'promql', unlisted: 'metricsql' },
+      });
+      render(<AppConfig plugin={plugin as never} query={{}} />);
+
+      expect(mockGetList).toHaveBeenCalledWith({ metrics: true });
+      expect(screen.getByText('Prometheus Main (prom-main)').getAttribute('aria-pressed')).toBe('true');
+      expect(screen.queryByText('Logs (logs)')).toBeNull();
+      fireEvent.click(screen.getByText('Production (vm-prod)'));
+      expect(screen.getByLabelText('Query dialect for unlisted')).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('Query dialect for vm-prod'), { target: { value: 'metricsql' } });
+      fireEvent.click(screen.getByText(t('appConfig.actions.save')));
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+      expect(mockFetch.mock.calls[0][0].data.jsonData).toMatchObject({
+        allowedDatasourceUids: ['prom-main', 'unlisted', 'vm-prod'],
+        datasourceDialects: { 'prom-main': 'promql', unlisted: 'metricsql', 'vm-prod': 'metricsql' },
+      });
+
+      fireEvent.click(screen.getByText('Clear all'));
+      expect(screen.queryByLabelText('Query dialect for vm-prod')).toBeNull();
+      fireEvent.click(screen.getByText(t('appConfig.actions.save')));
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+      expect(mockFetch.mock.calls[1][0].data.jsonData.allowedDatasourceUids).toEqual([]);
+      expect(mockFetch.mock.calls[1][0].data.jsonData.datasourceDialects).toEqual({});
+    });
+
     test('pins datasourceDialects per allowed UID and explicitly sends empty object {} when cleared back to Auto (H-11)', async () => {
       const plugin = makePlugin({
         allowedDatasourceUids: ['prom-main', 'vm-prom'],
@@ -282,6 +341,10 @@ describe.each(SUPPORTED_LOCALES)(
       );
       expect(mockFetch).not.toHaveBeenCalled();
 
+      const db = screen.getByLabelText(t('appConfig.jobStorage.redisDbLabel')) as HTMLSelectElement;
+      expect(db.options).toHaveLength(16);
+      fireEvent.change(db, { target: { value: '15' } });
+
       // Valid IPv6 + valid username + reset existing redisPassword + enable TLS.
       fireEvent.change(screen.getByPlaceholderText('default'), { target: { value: 'studio' } });
       fireEvent.click(screen.getByText('Reset Secret'));
@@ -293,6 +356,7 @@ describe.each(SUPPORTED_LOCALES)(
       expect(payload.jsonData.jobStoreBackend).toBe('redis');
       expect(payload.jsonData.redisAddr).toBe('[::1]:6379');
       expect(payload.jsonData.redisUsername).toBe('studio');
+      expect(payload.jsonData.redisDb).toBe(15);
       expect(payload.jsonData.redisKeyPrefix).toBe('llmstudio:jobs');
       expect(payload.jsonData.redisTls).toBe(true);
       expect(payload.secureJsonData).toEqual({ redisPassword: '' });
@@ -737,26 +801,47 @@ describe.each(SUPPORTED_LOCALES)(
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
+    test('offers valid numeric options and preserves zero and custom limits on save', async () => {
+      const plugin = makePlugin({ allowedDatasourceUids: ['prom-main'] });
+      render(<AppConfig plugin={plugin as never} query={{}} />);
+
+      const repairs = screen.getByLabelText(t('appConfig.limits.maxRepairAttempts')) as HTMLSelectElement;
+      expect(Array.from(repairs.options, (o) => o.value)).toEqual(['0', '1', '2']);
+      fireEvent.change(repairs, { target: { value: '0' } });
+      fireEvent.change(screen.getByLabelText(t('appConfig.limits.maxPanels')), { target: { value: '4' } });
+      const tokens = screen.getByLabelText(t('appConfig.limits.maxOutputTokens')) as HTMLInputElement;
+      expect(Array.from(tokens.list!.options, (o) => o.value)).toContain('4096');
+      fireEvent.change(tokens, { target: { value: '3456' } });
+
+      fireEvent.click(screen.getByText(t('appConfig.actions.save')));
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+      expect(mockFetch.mock.calls[0][0].data.jsonData).toMatchObject({
+        maxPanels: 4,
+        maxRepairAttempts: 0,
+        maxOutputTokens: 3456,
+      });
+    });
+
     test('clearing a numeric input fails validation instead of silently coercing to 0', async () => {
       const plugin = makePlugin({
         allowedDatasourceUids: ['prom-main'],
         llmMode: 'grafana-llm-app',
-        maxRepairAttempts: 2,
+        maxOutputTokens: 2048,
       });
 
       render(<AppConfig plugin={plugin as never} query={{}} />);
 
-      const repairInput = screen.getByLabelText(t('appConfig.limits.maxRepairAttempts'));
-      fireEvent.change(repairInput, { target: { value: '' } });
+      const tokenInput = screen.getByLabelText(t('appConfig.limits.maxOutputTokens'));
+      fireEvent.change(tokenInput, { target: { value: '' } });
 
       fireEvent.click(screen.getByText(t('appConfig.actions.save')));
       await waitFor(() =>
         expect(
           screen.getByText(
             t('appConfig.validation.numberRange', {
-              label: t('appConfig.validation.fields.maxRepairAttempts'),
-              min: 0,
-              max: 2,
+              label: t('appConfig.validation.fields.maxOutputTokens'),
+              min: 256,
+              max: 8192,
             })
           )
         ).toBeTruthy()

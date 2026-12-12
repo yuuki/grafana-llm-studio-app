@@ -12,6 +12,12 @@ import {
 import { JobStoreBackend, PostgresSslMode, StudioJsonData } from './types';
 import { ALLOWED_POSTGRES_SSL_MODES, TranslateFn, validateAppConfig } from './validation';
 
+function normalizeAllowedUids(values: string[]): string[] {
+  // Keep supporting pasted, comma-separated UIDs alongside dropdown selections.
+  const uids = values.flatMap((value) => value.split(',')).map((uid) => uid.trim());
+  return Array.from(new Set(uids.filter(Boolean)));
+}
+
 function initDatasourceDialects(raw?: Record<string, QueryKind>): Record<string, QueryKind | ''> {
   const init: Record<string, QueryKind | ''> = {};
   if (!raw) {
@@ -56,7 +62,6 @@ function normalizeInitialLlmConfig(jsonData?: StudioJsonData) {
     .trim()
     .toLowerCase();
   return {
-    allowedDsText: (jsonData?.allowedDatasourceUids ?? []).join(', '),
     llmMode: (jsonData?.llmMode === 'mock' ? 'mock' : 'grafana-llm-app') as 'grafana-llm-app' | 'mock',
     allowMockInDev: Boolean(jsonData?.allowMockInDev),
     grafanaUrl: jsonData?.grafanaUrl ?? '',
@@ -276,7 +281,9 @@ export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: Transl
   // never revert or wipe previously saved fields for inactive job store backends.
   const [savedJsonData, setSavedJsonData] = useState<StudioJsonData>(() => ({ ...(jsonData ?? {}) }));
 
-  const [allowedDsText, setAllowedDsText] = useState(llmInit.allowedDsText);
+  const [allowedUids, setAllowedUids] = useState(() =>
+    normalizeAllowedUids(jsonData?.allowedDatasourceUids ?? [])
+  );
   const [datasourceDialects, setDatasourceDialects] = useState<Record<string, QueryKind | ''>>(() =>
     initDatasourceDialects(jsonData?.datasourceDialects)
   );
@@ -370,15 +377,6 @@ export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: Transl
     }
     setJobStoreBackend(nextBackend);
   };
-
-  const parsedAllowedUids = Array.from(
-    new Set(
-      allowedDsText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    )
-  );
 
   const syncSavedBackendSecrets = (saved: {
     trimmedGrafanaUrl: string;
@@ -477,7 +475,7 @@ export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: Transl
     setSaving(true);
     setStatusMessage(null);
     try {
-      const cleanedDialects = buildCleanedDialects(parsedAllowedUids, datasourceDialects);
+      const cleanedDialects = buildCleanedDialects(allowedUids, datasourceDialects);
       const effectiveRedisKeyPrefix = redisKeyPrefix.trim() || 'llmstudio:jobs';
       const effectivePostgresSchema = postgresSchema.trim() || 'public';
       const effectivePostgresTablePrefix = postgresTablePrefix.trim() || 'llm_studio_';
@@ -487,7 +485,7 @@ export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: Transl
 
       const nextJsonData = buildNextJsonData({
         savedJsonData,
-        allowedDatasourceUids: parsedAllowedUids,
+        allowedDatasourceUids: allowedUids,
         cleanedDialects,
         llmMode,
         allowMockInDev,
@@ -574,9 +572,8 @@ export function useAppConfigState(meta: AppPluginMeta<StudioJsonData>, t: Transl
   };
 
   return {
-    allowedDsText,
-    setAllowedDsText,
-    parsedAllowedUids,
+    allowedUids,
+    onAllowedUidsChange: (values: string[]) => setAllowedUids(normalizeAllowedUids(values)),
     datasourceDialects,
     setDatasourceDialects,
     llmMode,
