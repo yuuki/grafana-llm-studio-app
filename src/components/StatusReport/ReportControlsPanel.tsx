@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Button, Checkbox, Field, Input, Select, TextArea } from '@grafana/ui';
 import { AllowedDatasourceOption, SCOPE_LABELS } from '../../datasource/allowlist';
 import { TranslationKey } from '../../i18n';
-import { ExistingDashboardSummary } from '../../import/importDashboard';
+import { DashboardSearch } from '../shared/DashboardSearch';
 import { BaselineMode, PublicConfig, ReportLanguage, ReportWindow } from '../../ir/types';
 
 export type ReportBusyState = 'idle' | 'collecting' | 'analyzing' | 'cancelling';
@@ -11,7 +11,6 @@ export interface ReportControlsPanelProps {
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
   publicCfg: PublicConfig | null;
   busyState: ReportBusyState;
-  dashboards: ExistingDashboardSummary[];
   selectedDashboardUid: string;
   onSelectDashboard: (uid: string) => void;
   allowedDatasources: AllowedDatasourceOption[];
@@ -41,7 +40,6 @@ export const ReportControlsPanel: React.FC<ReportControlsPanelProps> = ({
   t,
   publicCfg,
   busyState,
-  dashboards,
   selectedDashboardUid,
   onSelectDashboard,
   allowedDatasources,
@@ -68,17 +66,6 @@ export const ReportControlsPanel: React.FC<ReportControlsPanelProps> = ({
 }) => {
   const isBusy = busyState !== 'idle';
 
-  const dashboardOptions = useMemo(
-    () => [
-      { label: t('report.controls.dashboardAlertsOnly'), value: '' },
-      ...dashboards.map((d) => ({
-        label: d.folderTitle ? `${d.title} (${d.folderTitle})` : d.title,
-        value: d.uid,
-      })),
-    ],
-    [dashboards, t]
-  );
-
   const dsOptions = useMemo(
     () => allowedDatasources.map((d) => ({ label: `${d.name} (${d.uid})`, value: d.uid })),
     [allowedDatasources]
@@ -96,16 +83,13 @@ export const ReportControlsPanel: React.FC<ReportControlsPanelProps> = ({
           borderRadius: '4px',
         }}
       >
-        <Field label={t('report.controls.dashboardLabel')}>
-          <Select
-            inputId="report-dashboard-select"
-            options={dashboardOptions}
-            value={selectedDashboardUid}
-            onChange={(v) => onSelectDashboard(v.value ?? '')}
-            disabled={isBusy}
-          />
-        </Field>
-
+        <DashboardSearch
+          alertsOnly
+          t={t}
+          value={selectedDashboardUid}
+          onSelect={onSelectDashboard}
+          disabled={isBusy}
+        />
         <Field label={t('report.controls.datasourceLabel')}>
           <Select
             inputId="report-datasource-select"
@@ -223,7 +207,7 @@ export const ReportControlsPanel: React.FC<ReportControlsPanelProps> = ({
           <Button
             variant="primary"
             onClick={onCollectAndMaybeAnalyze}
-            disabled={isBusy || !publicCfg}
+            disabled={isBusy || !publicCfg || Boolean(selectedDashboardUid && !selectedDsUid)}
             data-testid="report-analyze-button"
           >
             {busyState === 'collecting'
@@ -236,7 +220,9 @@ export const ReportControlsPanel: React.FC<ReportControlsPanelProps> = ({
           </Button>
           {isBusy && (
             <Button variant="destructive" onClick={onCancel} disabled={busyState === 'cancelling'}>
-              {busyState === 'cancelling' ? t('report.controls.cancelling') : t('report.controls.cancelButton')}
+              {busyState === 'cancelling'
+                ? t('report.controls.cancelling')
+                : t('report.controls.cancelButton')}
             </Button>
           )}
         </div>

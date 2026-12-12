@@ -139,6 +139,8 @@ export const EvidenceInspectorPane: React.FC<EvidenceInspectorPaneProps> = ({
             {collectedPayload.evidence.rules.map((r) => (
               <div
                 key={r.id}
+                tabIndex={-1}
+                aria-current={highlightedEvidenceId === r.id ? 'true' : undefined}
                 ref={(el) => {
                   evidenceCardRefs.current[r.id] = el;
                 }}
@@ -169,6 +171,8 @@ export const EvidenceInspectorPane: React.FC<EvidenceInspectorPaneProps> = ({
             {collectedPayload.evidence.metrics.map((m) => (
               <div
                 key={m.id}
+                tabIndex={-1}
+                aria-current={highlightedEvidenceId === m.id ? 'true' : undefined}
                 ref={(el) => {
                   evidenceCardRefs.current[m.id] = el;
                 }}
@@ -187,11 +191,11 @@ export const EvidenceInspectorPane: React.FC<EvidenceInspectorPaneProps> = ({
                   <Badge text={m.id} color="blue" />
                   <strong>{m.panelTitle}</strong>
                   <Badge
-                    text={m.anomalyHint}
+                    text={m.anomalyHint === 'missing_data' ? t('report.evidence.missing') : m.anomalyHint}
                     color={
                       m.anomalyHint === 'degraded' || m.anomalyHint === 'query_error'
                         ? 'red'
-                        : m.anomalyHint === 'elevated'
+                        : m.anomalyHint === 'elevated' || m.anomalyHint === 'missing_data'
                           ? 'orange'
                           : 'green'
                     }
@@ -205,7 +209,7 @@ export const EvidenceInspectorPane: React.FC<EvidenceInspectorPaneProps> = ({
                       ` (${t('report.evidence.deltaLabel', { delta: m.deltaPctAvg })})`}
                   </div>
                 )}
-                {m.errorText && <div style={{ fontSize: '12px', color: '#f2495c' }}>{m.errorText}</div>}
+                {m.errorText && <div style={{ fontSize: '12px', fontWeight: 600 }}>{m.errorText}</div>}
               </div>
             ))}
           </div>
@@ -217,6 +221,8 @@ export const EvidenceInspectorPane: React.FC<EvidenceInspectorPaneProps> = ({
             {collectedPayload.evidence.statusNotes!.map((n) => (
               <div
                 key={n.id}
+                tabIndex={-1}
+                aria-current={highlightedEvidenceId === n.id ? 'true' : undefined}
                 ref={(el) => {
                   evidenceCardRefs.current[n.id] = el;
                 }}

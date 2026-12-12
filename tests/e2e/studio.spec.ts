@@ -76,9 +76,7 @@ function attachDsQueryTracker(page: Page) {
       return records.length;
     },
     dryRunRecordsSince(startIndex: number) {
-      return records
-        .slice(startIndex)
-        .filter((r) => r.queries.some((q) => q.maxDataPoints === 10));
+      return records.slice(startIndex).filter((r) => r.queries.some((q) => q.maxDataPoints === 10));
     },
     dispose() {
       page.off('request', handler);
@@ -122,8 +120,7 @@ test.describe('LLM Dashboard Studio live E2E', () => {
       await page.getByRole('button', { name: 'Fetch Values' }).click();
       const scopeInput = page.getByPlaceholder('checkout-api');
       await expect(scopeInput).toHaveValue('checkout-api');
-
-      await page.getByRole('button', { name: 'Fetch Scoped Metrics' }).click();
+      // Selecting a value schedules discovery without an extra click.
       await expect
         .poll(async () => Number((await page.getByTestId('studio-catalog-count').textContent()) || '0'))
         .toBeGreaterThanOrEqual(3);
@@ -139,9 +136,7 @@ test.describe('LLM Dashboard Studio live E2E', () => {
       await expect(page.getByTestId('studio-job-status')).toContainText('awaiting_preview');
       await expect(page.getByTestId('studio-job-revision')).toHaveText('rev 1');
       await expect(page.getByRole('button', { name: 'Save New Dashboard' })).toBeDisabled();
-      await expect(page.getByTestId('studio-preview-pane')).toContainText(
-        'IR checks passed for draft rev 1.'
-      );
+      await expect(page.getByTestId('studio-preview-pane')).toContainText('Draft rev 1 is ready.');
       expect(dsQueries.count()).toBe(queriesBeforeGenerate);
 
       // 4. Explicit Dry-Run validation & @grafana/scenes rendering
@@ -170,26 +165,29 @@ test.describe('LLM Dashboard Studio live E2E', () => {
       await page.waitForTimeout(500);
       const queriesBeforeTabs = dsQueries.count();
 
-      await page.getByRole('button', { name: 'IR JSON' }).click();
+      await page.getByRole('button', { name: 'Draft JSON' }).click();
       const irJsonText = await page.getByTestId('studio-ir-json').textContent();
       const parsedIr = JSON.parse(irJsonText || '{}');
       expect(parsedIr.revision).toBe(1);
       expect(parsedIr.panels).toHaveLength(3);
 
-      await page.getByRole('button', { name: 'Foundation SDK JSON' }).click();
+      await page.getByRole('button', { name: 'Grafana JSON' }).click();
       const foundationJsonText = await page.getByTestId('studio-foundation-json').textContent();
       const parsedFoundation = JSON.parse(foundationJsonText || '{}');
       expect(parsedFoundation.schemaVersion).toBe(42);
       expect(parsedFoundation.panels).toHaveLength(3);
 
-      await page.getByRole('button', { name: 'Scenes Preview' }).click();
+      await page.getByRole('button', { name: 'Preview', exact: true }).click();
       await expect(previewPane.getByText('Request Rate')).toBeVisible();
       await page.waitForTimeout(1000);
-      expect(dsQueries.count(), 'tab switching must not re-issue datasource queries').toBe(
-        queriesBeforeTabs
-      );
+      expect(dsQueries.count(), 'tab switching must not re-issue datasource queries').toBe(queriesBeforeTabs);
 
       const studio = page.getByTestId('studio-page');
+      await studio.getByRole('button', { name: 'Expand view' }).click();
+      await expect(scopeInput).toBeHidden();
+      await expect(previewPane.getByText('Request Rate')).toBeVisible();
+      await studio.getByRole('button', { name: 'Show editor' }).click();
+      await expect(scopeInput).toBeVisible();
       const undoBtn = studio.getByRole('button', { name: 'Undo', exact: true });
 
       // 6. Partial panel edit (patch) — updates only panel-error-rate and re-validates only changed panel
@@ -202,16 +200,17 @@ test.describe('LLM Dashboard Studio live E2E', () => {
       await expect(undoBtn).toBeVisible();
       await expect(studio.getByRole('button', { name: 'Save New Dashboard', exact: true })).toBeDisabled();
 
+      await expect(previewPane.getByText('Request Rate')).toHaveCount(0);
+      await expect(studio.getByTestId('studio-validation-results')).toHaveCount(0);
       const queriesBeforePatchValidate = dsQueries.count();
       await studio.getByRole('button', { name: 'Validate & Preview', exact: true }).click();
       await expect(previewPane.getByText('4xx & 5xx Error Ratio')).toBeVisible();
       await expect(page.getByTestId('studio-validation-row-panel-error-rate')).toContainText('OK');
 
       const patchDryRuns = dsQueries.dryRunRecordsSince(queriesBeforePatchValidate);
-      expect(
-        patchDryRuns.length,
-        'partial patch dry-run should only re-query the single changed panel'
-      ).toBe(1);
+      expect(patchDryRuns.length, 'partial patch dry-run should only re-query the single changed panel').toBe(
+        1
+      );
       expect(patchDryRuns[0].queries[0]?.expr).toContain('4..|5..');
 
       // 7. Undo — restores rev 1 panels as monotonic rev 3

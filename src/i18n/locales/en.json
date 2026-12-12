@@ -18,13 +18,13 @@
     "datasource": {
       "label": "Allowlisted Prometheus / VictoriaMetrics Datasource",
       "placeholder": "Select a datasource",
-      "dialectLabel": "Query Dialect:",
+      "dialectLabel": "Query language",
       "dialectPinned": "(admin pinned)",
       "dialectAuto": "(auto-detected)"
     },
     "scope": {
       "labelName": "Scope Label",
-      "labelValue": "Target Service / Job Value",
+      "labelValue": "Scope value",
       "placeholder": "checkout-api",
       "fetchValues": "Fetch Values",
       "selectValuePlaceholder": "Select from values"
@@ -43,7 +43,7 @@
       "uidLabel": "Existing Dashboard UID",
       "uidPlaceholder": "existing-dashboard-uid",
       "listButton": "List Dashboards",
-      "importButton": "Import as Safe IR",
+      "importButton": "Import dashboard",
       "importing": "Importing...",
       "selectPlaceholder": "Select an existing dashboard",
       "reportTitle": "Import Result:",
@@ -56,12 +56,20 @@
       "label": "Edit Mode / Target Panel",
       "autoPatch": "Patch existing draft (auto-detect)",
       "panelPatch": "Patch panel: {{title}} ({{id}})",
-      "newDraft": "Generate from scratch as a new draft"
+      "newDraft": "New draft",
+      "discard": "Discard the unsaved dashboard draft? This cannot be undone.",
+      "boundScope": "Draft scope · {{scope}}",
+      "importScope": "For AI edits, select a scope and import this dashboard again. You can preview or save it without a scope.",
+      "unscoped": "No scope filter",
+      "mismatch": "The selection differs from the draft. Restore the original scope, start a new draft or import again."
     },
     "prompt": {
       "label": "What would you like to build or modify?",
       "defaultText": "Show request rate, 5xx error rate, and p95 latency for the selected service",
-      "placeholder": "e.g., Change only the error rate panel to timeseries"
+      "placeholder": "e.g., Change only the error rate panel to timeseries",
+      "required": "Enter a request to continue.",
+      "last": "Last request",
+      "reuse": "Reuse request"
     },
     "actions": {
       "generating": "Generating...",
@@ -97,7 +105,7 @@
       "handoffNotice": "Pre-filled from Status Report. Click \"Fetch Scoped Metrics\" first to ground dashboard generation in your allowlisted datasource."
     },
     "validation": {
-      "heading": "Validation Results (Dry-Run: last 5m / maxDataPoints=10)",
+      "heading": "Query checks (last 5 minutes)",
       "repairing": "Repairing...",
       "repairSyntaxOnly": "Auto-Repair Syntax Errors Only",
       "repairCatalogRequiredHint": "Run \"Fetch Scoped Metrics\" first to enable auto-repair.",
@@ -113,7 +121,7 @@
     "save": {
       "folderLabel": "Target Folder (Create-Only)",
       "folderLabelUpdateLocked": "Target Folder (Original folder retained on update)",
-      "optInUpdateLabel": "Update imported source ({{uid}}, rv={{rv}}) with revision check (optional)",
+      "optInUpdateLabel": "Check for conflicts and update the original ({{uid}}, {{rv}})",
       "saving": "Saving...",
       "saveNewDashboard": "Save New Dashboard",
       "updateExistingDashboard": "Update Existing Dashboard",
@@ -121,15 +129,18 @@
       "requiresValidationHint": "Saving is enabled once \"Validate & Preview\" completes without errors for the latest revision (rev {{revision}})."
     },
     "rightPane": {
-      "tabPreview": "Scenes Preview",
-      "tabIr": "IR JSON",
-      "tabFoundation": "Foundation SDK JSON",
+      "tabPreview": "Preview",
+      "tabIr": "Draft JSON",
+      "tabFoundation": "Grafana JSON",
       "validating": "Validating...",
       "validateAndPreview": "Validate & Preview",
-      "draftReadyHint": "IR checks passed for draft rev {{revision}}. Click \"Validate & Preview\" to run dry-run query validation and render the Scenes preview (auto-refresh is disabled).",
-      "emptyHint": "Select a datasource and load scoped metrics in the left pane, then generate a dashboard draft.",
+      "draftReadyHint": "Draft rev {{revision}} is ready. Select “Validate & Preview” to check queries and show the latest changes.",
+      "emptyHint": "Choose a datasource and enter a scope value. Metrics load automatically.",
       "noIrYet": "// No IR generated yet",
-      "noFoundationYet": "// No Foundation SDK output yet"
+      "noFoundationYet": "// No Foundation SDK output yet",
+      "expand": "Expand view",
+      "restore": "Show editor",
+      "showing": "Preview · rev {{revision}}"
     },
     "errors": {
       "initFailed": "Initialization failed (check allowed datasources and LLM mode in App Config): {{error}}",
@@ -141,7 +152,7 @@
       "catalogRequired": "Please fetch metric candidates for the current scope (click \"Fetch Scoped Metrics\").",
       "listDashboardsFailed": "Failed to list existing dashboards: {{error}}",
       "importFailed": "Failed to import existing dashboard: {{error}}",
-      "validationBlocked": "Dry-run validation detected blocking errors (syntax error, permission error, timeout, etc.), so Scenes preview and saving were blocked.",
+      "validationBlocked": "Resolve the query errors before previewing or saving.",
       "validationFailed": "Validation & preview failed: {{error}}",
       "previewRequiredBeforeSave": "Run \"Validate & Preview\" to verify the latest draft before saving.",
       "latestDraftUnvalidated": "The latest draft has not been validated yet. Complete \"Validate & Preview\" first.",
@@ -350,7 +361,14 @@
       "rulesHeading": "Alerting Rule States",
       "metricsHeading": "Dashboard Metric Summaries",
       "statusNotesHeading": "Status Notes",
-      "deltaLabel": "vs baseline avg {{delta}}%"
+      "deltaLabel": "vs baseline avg {{delta}}%",
+      "snapshot": "Collected {{time}} · {{window}} · {{baseline}} · {{dashboard}} · {{datasource}} · {{scope}}",
+      "stale": "Settings changed. Results and links below use the previous selection. Run again to refresh.",
+      "missing": "No data",
+      "excluded": "Excluded {{total}} queries outside the selected datasource or without a verifiable match for the selected scope.",
+      "limit": "Selected the top {{max}} of {{total}} compatible panels.",
+      "skipped": "Skipped {{total}} panels without compatible queries for this selection.",
+      "noPanels": "No matching panels in {{title}}. Analyzing alerts only."
     },
     "result": {
       "heading": "Analysis Report",
@@ -404,5 +422,15 @@
       "recommendedActions": "Recommended Actions",
       "dataGaps": "Data Gaps"
     }
+  },
+  "search": {
+    "label": "Search dashboards",
+    "page": "Page {{page}}",
+    "next": "Next",
+    "previous": "Previous",
+    "failed": "Could not load dashboards.",
+    "retry": "Retry",
+    "loading": "Searching…",
+    "empty": "No dashboards found."
   }
 }

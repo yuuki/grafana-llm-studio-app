@@ -9,6 +9,8 @@ export interface PromptAndActionsSectionProps {
   job: JobSnapshot | null;
   editPanelId: string;
   onChangeEditPanelId: (val: string) => void;
+  previousPrompt: string;
+  hint: string;
   promptText: string;
   onChangePromptText: (val: string) => void;
   busyState: StudioBusyState;
@@ -26,6 +28,8 @@ export const PromptAndActionsSection: React.FC<PromptAndActionsSectionProps> = (
   job,
   editPanelId,
   onChangeEditPanelId,
+  previousPrompt,
+  hint,
   promptText,
   onChangePromptText,
   busyState,
@@ -41,13 +45,13 @@ export const PromptAndActionsSection: React.FC<PromptAndActionsSectionProps> = (
     {job?.currentIR && (
       <Field label={t('studio.edit.label')}>
         <Select
+          disabled={busyState !== 'idle'}
           options={[
             { label: t('studio.edit.autoPatch'), value: '' },
             ...job.currentIR.panels.map((p) => ({
               label: t('studio.edit.panelPatch', { title: p.title, id: p.id }),
               value: p.id,
             })),
-            { label: t('studio.edit.newDraft'), value: '__new__' },
           ]}
           value={editPanelId}
           onChange={(v) => onChangeEditPanelId(v.value ?? '')}
@@ -55,6 +59,15 @@ export const PromptAndActionsSection: React.FC<PromptAndActionsSectionProps> = (
       </Field>
     )}
 
+    {previousPrompt && (
+      <details>
+        <summary>{t('studio.prompt.last')}</summary>
+        <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{previousPrompt}</p>
+        <Button size="sm" variant="secondary" onClick={() => onChangePromptText(previousPrompt)}>
+          {t('studio.prompt.reuse')}
+        </Button>
+      </details>
+    )}
     <Field label={t('studio.prompt.label')}>
       <TextArea
         rows={3}
@@ -64,11 +77,14 @@ export const PromptAndActionsSection: React.FC<PromptAndActionsSectionProps> = (
       />
     </Field>
 
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-      <Button onClick={onGenerateOrPatch} disabled={busyState !== 'idle' || !isCatalogFresh}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+      <Button
+        onClick={onGenerateOrPatch}
+        disabled={busyState !== 'idle' || !isCatalogFresh || !promptText.trim()}
+      >
         {busyState === 'generating' || busyState === 'patching'
           ? t('studio.actions.generating')
-          : job?.currentIR && editPanelId !== '__new__'
+          : job?.currentIR
             ? t('studio.actions.applyPatch')
             : t('studio.actions.generateDraft')}
       </Button>
@@ -84,6 +100,7 @@ export const PromptAndActionsSection: React.FC<PromptAndActionsSectionProps> = (
       )}
     </div>
 
+    {hint && busyState === 'idle' && <small role="status">{hint}</small>}
     {liveStage && (busyState === 'generating' || busyState === 'patching' || busyState === 'repairing') && (
       <div
         data-testid="studio-sse-progress"
@@ -93,21 +110,19 @@ export const PromptAndActionsSection: React.FC<PromptAndActionsSectionProps> = (
           gap: 8,
           fontSize: 12,
           padding: '6px 8px',
-          border: '1px solid #2c3235',
+          border: '1px solid color-mix(in srgb, currentColor 25%, transparent)',
           borderRadius: 4,
         }}
       >
         <Spinner inline />
         <span>{t('studio.progress.label')}</span>
         <Badge text={liveStage.stage} color="blue" />
-        <span style={{ color: '#9fa7b3' }}>
-          {getKnownStageLabel(liveStage.stage, t) ?? liveStage.stage}
-        </span>
+        <span>{getKnownStageLabel(liveStage.stage, t) ?? liveStage.stage}</span>
       </div>
     )}
 
     {sseFallbackNotice && (
-      <div data-testid="studio-sse-fallback-notice" style={{ fontSize: 11, color: '#9fa7b3' }}>
+      <div data-testid="studio-sse-fallback-notice" style={{ fontSize: 11 }}>
         {t('studio.progress.fallbackNotice')}
       </div>
     )}

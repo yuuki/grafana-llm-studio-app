@@ -8,9 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Studio discovers metrics after scope input, explains missing prerequisites, remembers the last request and offers a separate new draft action. The editor adapts to narrow screens and supports an expanded preview. Studio and Reports share paged dashboard search.
 - **SSH deployment script (`npm run deploy:grafana:ssh`, `scripts/deploy-plugin-ssh.sh`):** Builds the frontend and one backend binary locally and installs them into a remote Grafana's plugin directory over SSH, with optional `sudo` (prompting once for its password when needed) and Grafana restart, like the maintainer's other plugins. `make test-scripts` tests it.
 
 ### Fixed
+- Studio confirms unsaved draft replacement, isolates metadata requests and prevents mismatched scope edits and stale previews. Reports show collection conditions, warn about excluded queries and changed settings, and distinguish missing data from normal metrics.
 - Existing dashboard updates preserve panel query settings when switching visualizations and apply the preview's scope to imported query variables, clearing stale cached choices. Job validation preserves significant whitespace in literal scope values and rejects unsupported scope labels.
 - Legacy Redis passwords require an operator-pinned endpoint with TLS. Re-enter the password in App Config to bind it to the current address and TLS mode. Legacy Grafana tokens use the trusted Grafana base URL, or the default localhost URL when no trusted URL is available.
 

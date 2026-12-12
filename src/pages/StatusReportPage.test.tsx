@@ -23,7 +23,9 @@ jest.mock('@grafana/runtime', () => ({
   locationService: {
     push: (...args: unknown[]) => mockPush(...args),
   },
-  PluginPage: ({ children }: { children?: React.ReactNode }) => <div data-testid="plugin-page">{children}</div>,
+  PluginPage: ({ children }: { children?: React.ReactNode }) => (
+    <div data-testid="plugin-page">{children}</div>
+  ),
 }));
 
 jest.mock('@grafana/ui', () => ({
@@ -158,7 +160,8 @@ function makeReportSnapshot(): JobSnapshot {
         },
       ],
       dataGaps: [],
-      suggestedInvestigationIntent: 'Build a troubleshooting dashboard for checkout-api 5xx errors and latency',
+      suggestedInvestigationIntent:
+        'Build a troubleshooting dashboard for checkout-api 5xx errors and latency',
     },
   };
 }
@@ -220,7 +223,9 @@ describe('StatusReportPage', () => {
     render(<StatusReportPage />);
 
     await waitFor(() => expect(mockFetchPublicConfig).toHaveBeenCalled());
-    await waitFor(() => expect((screen.getByTestId('report-analyze-button') as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect((screen.getByTestId('report-analyze-button') as HTMLButtonElement).disabled).toBe(false)
+    );
 
     const scopeInput = screen.getByPlaceholderText('e.g., checkout-api');
     fireEvent.change(scopeInput, { target: { value: 'checkout-api' } });
@@ -257,6 +262,40 @@ describe('StatusReportPage', () => {
     expect(pushedUrl).toContain('scopeLabel=service');
     expect(pushedUrl).toContain('scopeValue=checkout-api');
     expect(pushedUrl).toContain('intent=Build+a+troubleshooting+dashboard');
+  });
+
+  test('adding a scope after analysis does not change the original unscoped handoff', async () => {
+    render(<StatusReportPage />);
+    await waitFor(() =>
+      expect((screen.getByTestId('report-analyze-button') as HTMLButtonElement).disabled).toBe(false)
+    );
+    fireEvent.click(screen.getByTestId('report-analyze-button'));
+    await screen.findByTestId('report-executive-summary');
+    fireEvent.change(screen.getByPlaceholderText('e.g., checkout-api'), { target: { value: 'other' } });
+    expect(screen.getByText(/Settings changed/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('report-investigate-studio'));
+    expect(mockPush.mock.calls[0][0]).not.toContain('scopeValue');
+  });
+
+  test('searches server pages and retains the selected dashboard across filters', async () => {
+    mockListExistingDashboards
+      .mockResolvedValueOnce(
+        Array.from({ length: 50 }, (_, i) => ({ uid: String(i), title: 'Dashboard ' + i }))
+      )
+      .mockResolvedValueOnce([{ uid: 'late', title: 'Later' }])
+      .mockResolvedValueOnce([]);
+    render(<StatusReportPage />);
+    fireEvent.click(await screen.findByText('Next'));
+    await screen.findByRole('option', { name: /Later/ });
+    expect(mockListExistingDashboards).toHaveBeenLastCalledWith(50, expect.any(AbortSignal), '', 2);
+    const select = screen.getByLabelText(
+      'Dashboard (Optional — leave empty for Alerts-only)'
+    ) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'late' } });
+    fireEvent.change(screen.getByLabelText('Search dashboards'), { target: { value: 'nothing' } });
+    await screen.findByText('No dashboards found.');
+    expect(mockListExistingDashboards).toHaveBeenLastCalledWith(50, expect.any(AbortSignal), 'nothing', 1);
+    expect(select.value).toBe('late');
   });
 
   test('preview-before-send gate holds LLM call until user explicitly confirms', async () => {
@@ -301,7 +340,15 @@ describe('StatusReportPage', () => {
           panelTitle: 'Error Rate',
           seriesLabel: 'service=checkout-api',
           queryStatus: 'ok',
-          current: { latest: 0.08, avg: 0.06, p95: 0.09, min: 0.01, max: 0.09, sampleCount: 60, missingRatio: 0 },
+          current: {
+            latest: 0.08,
+            avg: 0.06,
+            p95: 0.09,
+            min: 0.01,
+            max: 0.09,
+            sampleCount: 60,
+            missingRatio: 0,
+          },
           trend: 'rising',
           thresholdBreached: 'critical',
           anomalyHint: 'degraded',
