@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **SSH deployment script (`npm run deploy:grafana:ssh`, `scripts/deploy-plugin-ssh.sh`):** Builds the frontend and one backend binary locally and installs them into a remote Grafana's plugin directory over SSH, with optional `sudo` (prompting once for its password when needed) and Grafana restart, like the maintainer's other plugins. `make test-scripts` tests it.
+
 ## [0.1.0-rc.2] - 2026-11-29
 
 ### Added

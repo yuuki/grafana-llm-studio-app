@@ -128,6 +128,42 @@ To connect directly to an **OpenAI or OpenAI-compatible API** via `grafana-llm-a
 - **Strictly offline / air-gapped environments** (offline Grafana flags, `-airgap.tar.gz` bundle, digest-pinned image/plugin/model bundling, local vLLM): see [`docs/airgapped-deployment.md`](docs/airgapped-deployment.md).
 - **Multi-architecture releases, `@grafana/sign-plugin`, and Grafana Catalog submission:** see [`docs/plugin-signing-and-publishing.md`](docs/plugin-signing-and-publishing.md).
 
+### Deploy to a remote Grafana over SSH
+
+To build the plugin from source and install it on a remote Grafana host in one step, run:
+
+```bash
+DEPLOY_HOST=grafana.example.com npm run deploy:grafana:ssh
+```
+
+Common options:
+
+```bash
+DEPLOY_HOST=grafana.example.com \
+DEPLOY_USER=deploy \
+REMOTE_SUDO=1 \
+RESTART_GRAFANA=1 \
+TARGET_ARCH=arm64 \
+npm run deploy:grafana:ssh
+```
+
+The script runs `npm run build`, `npm run verify:bundle` and `node scripts/build-backend.mjs` for one target, then copies `dist/` into the remote plugin directory over SSH. Environment variables:
+
+| Variable | Default | Description |
+|---|---|---|
+| `DEPLOY_HOST` | (required) | Remote host name or IP address |
+| `DEPLOY_USER` | SSH default | SSH user |
+| `DEPLOY_PORT` | SSH default | SSH port |
+| `REMOTE_PLUGIN_DIR` | `/var/lib/grafana/plugins/yuuki-llmstudio-app` | Remote plugin directory |
+| `PLUGIN_OWNER` | `grafana:grafana` | Owner of the installed files |
+| `REMOTE_SUDO` | `0` | `1` runs the install and restart with `sudo` |
+| `RESTART_GRAFANA` | `0` | `1` restarts Grafana after the upload |
+| `GRAFANA_SERVICE` | `grafana-server` | systemd service name |
+| `TARGET_OS` / `TARGET_ARCH` | `linux` / `amd64` | Backend target: `linux` or `darwin`, `amd64` or `arm64` |
+| `SKIP_BUILD` | `0` | `1` deploys the existing `dist/` without building, for example after `make build` and `make sign` |
+
+The script needs SSH access with a key or an agent. With `REMOTE_SUDO=1`, if `sudo` on the remote host needs a password, the script asks for it once per run (or reads `DEPLOY_SUDO_PASSWORD` when there is no terminal) and passes it to `sudo -S` over the SSH session's stdin, so it never appears in a command line. The build is unsigned: allow-list only this plugin ID on the remote Grafana (`allow_loading_unsigned_plugins = yuuki-llmstudio-app`), or sign `dist/` first and deploy it with `SKIP_BUILD=1`. The script does not install `grafana-llm-app` or change the plugin settings; follow the steps above for those.
+
 ## Configuration Reference
 
 Configured via **Administration → Plugins → LLM Dashboard Studio** (`jsonData` / `secureJsonData`):
