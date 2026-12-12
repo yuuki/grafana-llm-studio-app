@@ -1,5 +1,6 @@
+import { ScopeInput } from '../shared/ScopeInput';
 import React from 'react';
-import { Badge, Button, Field, Input, Select } from '@grafana/ui';
+import { Badge, Button, Field, Select } from '@grafana/ui';
 import { AllowedDatasourceOption, SCOPE_LABELS } from '../../datasource/allowlist';
 import { QueryKind } from '../../ir/types';
 import { StudioTranslateFn } from './types';
@@ -17,6 +18,7 @@ export interface DatasourceScopeSelectorProps {
   scopeLabelValue: string;
   onChangeScopeLabelValue: (val: string) => void;
   scopeLabelValues: string[];
+  catalogState: string;
   loadingCatalog: boolean;
   catalogCount: number;
   catalogTruncated: boolean;
@@ -38,6 +40,7 @@ export const DatasourceScopeSelector: React.FC<DatasourceScopeSelectorProps> = (
   scopeLabelValue,
   onChangeScopeLabelValue,
   scopeLabelValues,
+  catalogState,
   loadingCatalog,
   catalogCount,
   catalogTruncated,
@@ -82,10 +85,15 @@ export const DatasourceScopeSelector: React.FC<DatasourceScopeSelectorProps> = (
         />
       </Field>
       <Field label={t('studio.scope.labelValue')}>
-        <Input
-          disabled={disabled}
+        <ScopeInput
+          t={t}
+          ds={selectedDatasource}
+          label={scopeLabelName}
+          options={scopeLabelValues}
+          onLookup={onLoadScopeValues}
           value={scopeLabelValue}
-          onChange={(e) => onChangeScopeLabelValue(e.currentTarget.value)}
+          onChange={onChangeScopeLabelValue}
+          disabled={disabled}
           placeholder={t('studio.scope.placeholder')}
         />
       </Field>
@@ -105,22 +113,18 @@ export const DatasourceScopeSelector: React.FC<DatasourceScopeSelectorProps> = (
       </Button>
     </div>
 
-    {scopeLabelValues.length > 0 && (
-      <Select
-        disabled={disabled}
-        aria-label={t('studio.scope.selectValuePlaceholder')}
-        options={scopeLabelValues.map((v) => ({ label: v, value: v }))}
-        value={scopeLabelValue}
-        onChange={(v) => onChangeScopeLabelValue(v.value ?? '')}
-        placeholder={t('studio.scope.selectValuePlaceholder')}
-      />
-    )}
-
-    <div style={{ fontSize: 12 }}>
-      {t('studio.catalog.loadedPrefix')} <strong data-testid="studio-catalog-count">{catalogCount}</strong>{' '}
-      {t('studio.catalog.loadedUnit')}
-      {catalogTruncated ? ` ${t('studio.catalog.truncatedSuffix')}` : ''}
-      {catalogCount > 0 && !isCatalogFresh ? ` ${t('studio.catalog.staleSuffix')}` : ''}
+    <div role="status">
+      {catalogState === 'empty' && t('workflow.empty')}
+      {catalogState === 'failed' && t('workflow.failed')}
+      {catalogState === 'ready' && (
+        <>
+          {t('studio.catalog.loadedPrefix')}{' '}
+          <strong data-testid="studio-catalog-count">{catalogCount}</strong>
+          {t('studio.catalog.loadedUnit')}
+          {catalogTruncated && t('studio.catalog.truncatedSuffix')}
+        </>
+      )}
+      {catalogState === 'idle' && !isCatalogFresh && t('workflow.idle')}
     </div>
   </>
 );

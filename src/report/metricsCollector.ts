@@ -25,6 +25,7 @@ export interface CollectMetricsOptions {
 }
 
 export interface CollectMetricsResult {
+  sourceIds?: Record<string, number>;
   metrics: MetricEvidenceItem[];
   warnings: CollectionWarningItem[];
   analyzedPanelCount: number;
@@ -623,7 +624,7 @@ export async function collectDashboardMetricEvidence(
         if (options.baselineMode !== 'none') {
           baselineSkippedCount++;
         }
-        rankedItems.push(nonOkEntry);
+        rankedItems.push({ ...nonOkEntry, sourceId: panel.sourceId });
         continue;
       }
 
@@ -650,7 +651,7 @@ export async function collectDashboardMetricEvidence(
         baselineByFullLabel,
         expectedSteps
       );
-      rankedItems.push(...topCandidates);
+      rankedItems.push(...topCandidates.map((entry) => ({ ...entry, sourceId: panel.sourceId })));
     }
 
     if (panelQueried) {
@@ -710,7 +711,16 @@ export async function collectDashboardMetricEvidence(
       ...entry.item,
     }));
 
+  // Keep navigation metadata separate from the bounded evidence sent to the LLM.
+  const sourceIds: Record<string, number> = {};
+  metrics.forEach((metric, index) => {
+    const id = rankedItems[index].sourceId;
+    if (id) {
+      sourceIds[metric.id] = id;
+    }
+  });
   return {
+    sourceIds,
     metrics,
     warnings,
     analyzedPanelCount,
@@ -718,6 +728,7 @@ export async function collectDashboardMetricEvidence(
 }
 
 interface RankedMetricEntry {
+  sourceId?: number;
   anomalyScore: number;
   item: Omit<MetricEvidenceItem, 'id'>;
 }

@@ -24,6 +24,7 @@ export interface PreviewMeta {
 }
 
 export interface ValidatedPanelCacheEntry {
+  checkedAt: number;
   rawQueryHash: string;
   varsFingerprint: string;
   category: ValidationCategory;

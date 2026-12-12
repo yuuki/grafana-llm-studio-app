@@ -306,7 +306,7 @@ function checkForbiddenRunes(field: string, value: string): string | null {
   return null;
 }
 
-function validatePlainTextClient(
+export function validatePlainTextClient(
   field: string,
   value: string,
   minRunes: number,

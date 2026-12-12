@@ -114,6 +114,10 @@ describe('report/dashboardExtractor', () => {
     expect(res.panels).toHaveLength(2);
     expect(res.skippedPanelCount).toBe(3);
 
+    expect(res.exclusions).toEqual(
+      [4, 5, 6].map((panelId) => expect.objectContaining({ panelId, position: 1, reason: 'source' }))
+    );
+    expect(res.panels.find((panel) => panel.title === 'P95 Latency')?.sourceId).toBe(3);
     const errPanel = res.panels.find((p) => p.title === 'HTTP Error Rate')!;
     expect(errPanel.queries[0].datasourceUid).toBe('prom-main');
     expect(errPanel.queries[0].expr).toContain('service="checkout.api"');

@@ -1,5 +1,6 @@
+import { ScopeInput } from '../shared/ScopeInput';
 import React, { useMemo } from 'react';
-import { Button, Checkbox, Field, Input, Select, TextArea } from '@grafana/ui';
+import { Button, Checkbox, Field, Select, TextArea } from '@grafana/ui';
 import { AllowedDatasourceOption, SCOPE_LABELS } from '../../datasource/allowlist';
 import { TranslationKey } from '../../i18n';
 import { DashboardSearch } from '../shared/DashboardSearch';
@@ -152,11 +153,15 @@ export const ReportControlsPanel: React.FC<ReportControlsPanelProps> = ({
         </Field>
 
         <Field label={t('report.controls.scopeValueLabel')}>
-          <Input
+          <ScopeInput
+            key={JSON.stringify([selectedDsUid, scopeLabelName])}
+            t={t}
+            ds={allowedDatasources.find((d) => d.uid === selectedDsUid) ?? null}
+            label={scopeLabelName}
             id="report-scope-value-input"
             value={scopeLabelValue}
             placeholder={t('report.controls.scopeValuePlaceholder')}
-            onChange={(e) => onChangeScopeLabelValue(e.currentTarget.value)}
+            onChange={onChangeScopeLabelValue}
             disabled={isBusy}
           />
         </Field>

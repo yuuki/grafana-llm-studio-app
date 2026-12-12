@@ -277,6 +277,26 @@ describe('StatusReportPage', () => {
     expect(mockPush.mock.calls[0][0]).not.toContain('scopeValue');
   });
 
+  test('compares completed reports and restores the matching result and evidence', async () => {
+    const earlier = makeReportSnapshot();
+    const later = makeReportSnapshot();
+    later.statusReport!.executiveSummary = 'Recovered';
+    later.statusReport!.findings = [];
+    mockAnalyzeStatus.mockResolvedValueOnce(earlier).mockResolvedValueOnce(later);
+    render(<StatusReportPage />);
+    const analyze = screen.getByTestId('report-analyze-button') as HTMLButtonElement;
+    await waitFor(() => expect(analyze.disabled).toBe(false));
+    fireEvent.click(analyze);
+    await screen.findByText(earlier.statusReport!.executiveSummary);
+    fireEvent.click(analyze);
+    await screen.findByText('Recovered');
+    expect(screen.getByText(/− critical · HighErrorRate firing/)).toBeTruthy();
+    const history = screen.getByText('Recent reports (this page)').parentElement!;
+    fireEvent.click(history.querySelectorAll('button')[1]);
+    expect(screen.getByText(earlier.statusReport!.executiveSummary)).toBeTruthy();
+    expect(mockAnalyzeStatus).toHaveBeenCalledTimes(2);
+  });
+
   test('searches server pages and retains the selected dashboard across filters', async () => {
     mockListExistingDashboards
       .mockResolvedValueOnce(
@@ -355,6 +375,7 @@ describe('StatusReportPage', () => {
         },
       ],
       warnings: [],
+      sourceIds: { 'ev-metric-1': 1 },
       analyzedPanelCount: 1,
     });
 
@@ -374,5 +395,13 @@ describe('StatusReportPage', () => {
     const sentPayload = mockAnalyzeStatus.mock.calls[0][0];
     expect(sentPayload.dashboardContext?.uid).toBe('dash-checkout');
     expect(sentPayload.evidence.metrics).toHaveLength(1);
+    expect(sentPayload.sourceIds).toBeUndefined();
+    expect((await screen.findByText('Open panel')).getAttribute('href')).toBe(
+      '/d/dash-checkout/_?viewPanel=1'
+    );
+    fireEvent.change(screen.getByLabelText('All evidence types'), { target: { value: 'alerts' } });
+    expect(screen.queryByText('Open panel')).toBeNull();
+    fireEvent.change(screen.getByLabelText('All evidence types'), { target: { value: 'metrics' } });
+    expect(screen.getByText('Open panel')).toBeTruthy();
   });
 });

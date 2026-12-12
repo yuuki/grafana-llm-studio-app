@@ -1,3 +1,4 @@
+import { JsonInspector } from './Tools';
 import React from 'react';
 import { EmbeddedScene } from '@grafana/scenes';
 import { Button, Spinner } from '@grafana/ui';
@@ -16,7 +17,9 @@ export interface StudioPreviewPaneProps {
   busyState: StudioBusyState;
   previewScene: EmbeddedScene | null;
   foundationJsonPreview: string;
-  onValidateAndPreview: () => void;
+  previousIr?: string;
+  previousJson?: string;
+  onValidateAndPreview: (force?: boolean) => void;
 }
 
 export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
@@ -30,6 +33,8 @@ export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
   busyState,
   previewScene,
   foundationJsonPreview,
+  previousIr,
+  previousJson,
   onValidateAndPreview,
 }) => (
   <div
@@ -76,12 +81,22 @@ export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
         </Button>
       </div>
 
+      {job?.currentIR && (
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={!selectedDatasource || busyState !== 'idle'}
+          onClick={() => onValidateAndPreview(true)}
+        >
+          {t('workflow.recheck')}
+        </Button>
+      )}
       <Button variant="secondary" size="sm" onClick={onToggleExpanded}>
         {expanded ? t('studio.rightPane.restore') : t('studio.rightPane.expand')}
       </Button>
       <Button
         variant="primary"
-        onClick={onValidateAndPreview}
+        onClick={() => onValidateAndPreview()}
         disabled={!job?.currentIR || !selectedDatasource || busyState !== 'idle'}
       >
         {busyState === 'validating' ? (
@@ -113,40 +128,27 @@ export const StudioPreviewPane: React.FC<StudioPreviewPaneProps> = ({
       )}
     </div>
 
-    {rightTab === 'ir' && (
-      <pre
-        data-testid="studio-ir-json"
-        style={{
-          margin: 0,
-          padding: 12,
-          background: 'color-mix(in srgb, currentColor 6%, transparent)',
-          color: 'inherit',
-          borderRadius: 4,
-          overflow: 'auto',
-          maxHeight: 520,
-          fontSize: 12,
-        }}
-      >
-        {job?.currentIR ? JSON.stringify(job.currentIR, null, 2) : t('studio.rightPane.noIrYet')}
-      </pre>
-    )}
-
-    {rightTab === 'foundation' && (
-      <pre
-        data-testid="studio-foundation-json"
-        style={{
-          margin: 0,
-          padding: 12,
-          background: 'color-mix(in srgb, currentColor 6%, transparent)',
-          color: 'inherit',
-          borderRadius: 4,
-          overflow: 'auto',
-          maxHeight: 520,
-          fontSize: 12,
-        }}
-      >
-        {foundationJsonPreview || t('studio.rightPane.noFoundationYet')}
-      </pre>
-    )}
+    {rightTab === 'ir' &&
+      (job?.currentIR ? (
+        <JsonInspector
+          t={t}
+          text={JSON.stringify(job.currentIR, null, 2)}
+          previous={previousIr}
+          testId="studio-ir-json"
+        />
+      ) : (
+        t('studio.rightPane.noIrYet')
+      ))}
+    {rightTab === 'foundation' &&
+      (foundationJsonPreview ? (
+        <JsonInspector
+          t={t}
+          text={foundationJsonPreview}
+          previous={previousJson}
+          testId="studio-foundation-json"
+        />
+      ) : (
+        t('studio.rightPane.noFoundationYet')
+      ))}
   </div>
 );

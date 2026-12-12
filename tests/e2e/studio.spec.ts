@@ -119,7 +119,9 @@ test.describe('LLM Dashboard Studio live E2E', () => {
       // 2. Scoped metric catalog loading from live Prometheus
       await page.getByRole('button', { name: 'Fetch Values' }).click();
       const scopeInput = page.getByPlaceholder('checkout-api');
-      await expect(scopeInput).toHaveValue('checkout-api');
+      await expect(page.locator('datalist option[value="checkout-api"]')).toHaveCount(1);
+      await expect(scopeInput).toHaveValue('');
+      await scopeInput.fill('checkout-api');
       // Selecting a value schedules discovery without an extra click.
       await expect
         .poll(async () => Number((await page.getByTestId('studio-catalog-count').textContent()) || '0'))
@@ -133,7 +135,9 @@ test.describe('LLM Dashboard Studio live E2E', () => {
       await generateBtn.click();
 
       await expect(page.getByTestId('studio-job-status')).toBeVisible();
-      await expect(page.getByTestId('studio-job-status')).toContainText('awaiting_preview');
+      await expect(page.getByTestId('studio-job-status')).toContainText(
+        'Draft validated — ready for preview'
+      );
       await expect(page.getByTestId('studio-job-revision')).toHaveText('rev 1');
       await expect(page.getByRole('button', { name: 'Save New Dashboard' })).toBeDisabled();
       await expect(page.getByTestId('studio-preview-pane')).toContainText('Draft rev 1 is ready.');
@@ -185,6 +189,10 @@ test.describe('LLM Dashboard Studio live E2E', () => {
       const studio = page.getByTestId('studio-page');
       await studio.getByRole('button', { name: 'Expand view' }).click();
       await expect(scopeInput).toBeHidden();
+      await expect(studio.getByRole('button', { name: 'Save New Dashboard' })).toBeEnabled();
+      await expect(previewPane.getByRole('button', { name: 'Edit panel' })).toHaveCount(3);
+      await previewPane.getByRole('button', { name: 'Edit panel' }).nth(1).click();
+      await expect(studio.locator('#studio-prompt')).toBeFocused();
       await expect(previewPane.getByText('Request Rate')).toBeVisible();
       await studio.getByRole('button', { name: 'Show editor' }).click();
       await expect(scopeInput).toBeVisible();
@@ -196,7 +204,7 @@ test.describe('LLM Dashboard Studio live E2E', () => {
 
       await studio.getByRole('button', { name: 'Apply Partial Edit', exact: true }).click();
       await expect(page.getByTestId('studio-job-revision')).toHaveText('rev 2');
-      await expect(page.getByTestId('studio-job-diff')).toContainText('panel-error-rate');
+      await expect(page.getByTestId('studio-job-diff')).toContainText('4xx & 5xx Error Ratio');
       await expect(undoBtn).toBeVisible();
       await expect(studio.getByRole('button', { name: 'Save New Dashboard', exact: true })).toBeDisabled();
 
@@ -337,7 +345,7 @@ test.describe('LLM Dashboard Studio live E2E', () => {
       await expect(page.getByTestId('studio-page')).toBeVisible();
 
       await page.getByRole('button', { name: 'Fetch Values' }).click();
-      await expect(page.getByPlaceholder('checkout-api')).toHaveValue('checkout-api');
+      await page.getByPlaceholder('checkout-api').fill('checkout-api');
       await page.getByRole('button', { name: 'Fetch Scoped Metrics' }).click();
       await expect
         .poll(async () => Number((await page.getByTestId('studio-catalog-count').textContent()) || '0'))
@@ -355,7 +363,9 @@ test.describe('LLM Dashboard Studio live E2E', () => {
 
       // Once generation completes, progress indicator clears and validated rev 1 draft is shown.
       await expect(page.getByTestId('studio-job-revision')).toHaveText('rev 1', { timeout: 10000 });
-      await expect(page.getByTestId('studio-job-status')).toContainText('awaiting_preview');
+      await expect(page.getByTestId('studio-job-status')).toContainText(
+        'Draft validated — ready for preview'
+      );
       await expect(page.getByTestId('studio-sse-progress')).toHaveCount(0);
       expect(dsQueries.count()).toBe(queriesBeforeGenerate);
 

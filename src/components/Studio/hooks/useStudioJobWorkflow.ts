@@ -21,6 +21,7 @@ import { StudioBusyState, StudioTranslateFn } from '../types';
 
 export interface UseStudioJobWorkflowParams {
   job: JobSnapshot | null;
+  record: (prompt: string, undo?: boolean) => void;
   applyJobSnapshot: (nextJob: JobSnapshot) => void;
   editPanelId: string;
   reconcileEditPanelId: (nextJob: JobSnapshot) => void;
@@ -49,6 +50,7 @@ export interface UseStudioJobWorkflowParams {
 
 export function useStudioJobWorkflow({
   job,
+  record,
   applyJobSnapshot,
   editPanelId,
   reconcileEditPanelId,
@@ -190,6 +192,7 @@ export function useStudioJobWorkflow({
       }
       clearSavedResult();
       if (nextJob.currentIR) {
+        record(promptText);
         setPreviousPrompt(promptText);
         setPromptText((current) => (current === promptText ? '' : current));
       }
@@ -278,6 +281,7 @@ export function useStudioJobWorkflow({
         return;
       }
       clearPreviewAndValidation();
+      record(t('studio.actions.undo'), true);
       clearOptInUpdate();
       applyJobSnapshot(updated);
       reconcileEditPanelId(updated);
@@ -325,6 +329,7 @@ export function useStudioJobWorkflow({
         makeStreamOptions(controller, seq)
       );
       if (!controller.signal.aborted && seq === contextSeqRef.current) {
+        record(t('studio.validation.repairSyntaxOnly'));
         clearSavedResult();
         applyJobSnapshot(updated);
         // Clear stale syntax_error results so repaired panels must be re-validated (M-11).

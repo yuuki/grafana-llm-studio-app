@@ -31,6 +31,7 @@ export interface SceneAdapterOptions {
    * Optional maxDataPoints cap for preview queries (default 200).
    */
   maxDataPoints?: number;
+  panelAction?: (id: string) => React.ReactNode;
 }
 
 /**
@@ -46,7 +47,7 @@ export function buildPreviewScene(
 ): EmbeddedScene {
   const maxDataPoints = options.maxDataPoints ?? 200;
 
-  const gridItems = spec.panels.map((panel) => buildGridItem(panel, maxDataPoints));
+  const gridItems = spec.panels.map((panel) => buildGridItem(panel, maxDataPoints, options.panelAction));
   const sceneVariables = spec.variables.map(buildSceneVariable);
 
   const sceneState: ConstructorParameters<typeof EmbeddedScene>[0] = {
@@ -110,7 +111,11 @@ function buildSceneVariable(v: NormalizedVariableSpec): SceneVariable {
   });
 }
 
-function buildGridItem(panel: NormalizedPanelSpec, maxDataPoints: number): SceneGridItem {
+function buildGridItem(
+  panel: NormalizedPanelSpec,
+  maxDataPoints: number,
+  panelAction?: SceneAdapterOptions['panelAction']
+): SceneGridItem {
   const queryRunner = new SceneQueryRunner({
     datasource: panel.datasource,
     maxDataPoints,
@@ -276,6 +281,9 @@ function buildGridItem(panel: NormalizedPanelSpec, maxDataPoints: number): Scene
     }
   }
 
+  if (panelAction) {
+    body.setState({ headerActions: panelAction(panel.id) });
+  }
   return new SceneGridItem({
     key: panel.id,
     x: panel.gridPos.x,

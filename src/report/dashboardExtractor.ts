@@ -23,13 +23,21 @@ export interface ExtractedReportQuery {
 
 export interface ExtractedReportPanel {
   panelKey: string;
+  sourceId?: number;
   title: string;
   unit?: string;
   thresholds?: RawPanelThresholds;
   queries: ExtractedReportQuery[];
 }
 
+export interface Exclusion {
+  title: string;
+  panelId?: number;
+  position?: number;
+  reason: 'hidden' | 'unsupported' | 'source' | 'variables' | 'scope' | 'limit';
+}
 export interface DashboardExtractionResult {
+  exclusions: Exclusion[];
   dashboardTitle: string;
   totalPanelCount: number;
   panels: ExtractedReportPanel[];
@@ -425,6 +433,7 @@ export function extractDashboardReportQueries(
 
   const scored: ScoredPanel[] = [];
   let skippedPanelCount = 0;
+  const exclusions: Exclusion[] = [];
   let outsideSelection = 0;
 
   rawPanels.forEach((p, idx) => {
@@ -432,20 +441,36 @@ export function extractDashboardReportQueries(
       typeof p.title === 'string' && p.title.trim() !== ''
         ? p.title.trim().slice(0, 120)
         : `Panel ${idx + 1}`;
+    const sourceId = typeof p.id === 'number' && Number.isSafeInteger(p.id) && p.id > 0 ? p.id : undefined;
+    const skip = (reason: Exclusion['reason'], position?: number) => {
+      if (exclusions.length < 200) {
+        exclusions.push({ title, panelId: sourceId, position, reason });
+      }
+    };
     const targets = Array.isArray(p.targets) ? p.targets : [];
     const queries: ExtractedReportQuery[] = [];
 
-    for (let tIdx = 0; tIdx < targets.length && queries.length < 3; tIdx++) {
+    if (!targets.length) {
+      skip('unsupported');
+    }
+    for (let tIdx = 0; tIdx < targets.length; tIdx++) {
+      if (queries.length >= 3) {
+        skip('limit', tIdx + 1);
+        break;
+      }
       const rawT = targets[tIdx];
       if (!rawT || typeof rawT !== 'object') {
+        skip('unsupported', tIdx + 1);
         continue;
       }
       const target = rawT as Record<string, unknown>;
       if (target.hide === true) {
+        skip('hidden', tIdx + 1);
         continue;
       }
       const expr = typeof target.expr === 'string' ? target.expr.trim() : '';
       if (!expr) {
+        skip('unsupported', tIdx + 1);
         continue;
       }
       const ds = resolveTargetDatasource(
@@ -457,17 +482,21 @@ export function extractDashboardReportQueries(
         nonPromDatasourceVars
       );
       if (!ds) {
+        skip('source', tIdx + 1);
         continue;
       }
       if (options.selectedDatasourceUid && ds.uid !== options.selectedDatasourceUid) {
+        skip('source', tIdx + 1);
         outsideSelection++;
         continue;
       }
       const { resolved, unresolved } = resolveExprVariables(expr, varValues);
       if (unresolved.length > 0) {
+        skip('variables', tIdx + 1);
         continue;
       }
       if (options.scope && !matchesReportScope(resolved, options.scope)) {
+        skip('scope', tIdx + 1);
         outsideSelection++;
         continue;
       }
@@ -510,6 +539,7 @@ export function extractDashboardReportQueries(
       score,
       originalIndex: idx,
       panel: {
+        sourceId,
         panelKey: `p-${idx + 1}`,
         title,
         unit,
@@ -526,6 +556,12 @@ export function extractDashboardReportQueries(
     return a.originalIndex - b.originalIndex;
   });
 
+  for (const { panel } of scored.slice(maxPanels)) {
+    if (exclusions.length >= 200) {
+      break;
+    }
+    exclusions.push({ title: panel.title, panelId: panel.sourceId, reason: 'limit' });
+  }
   if (outsideSelection) {
     warnings.push(t('report.evidence.excluded', { total: outsideSelection }));
   }
@@ -537,6 +573,7 @@ export function extractDashboardReportQueries(
   }
 
   return {
+    exclusions,
     dashboardTitle,
     totalPanelCount: rawPanels.length,
     panels: scored.slice(0, maxPanels).map((s) => s.panel),

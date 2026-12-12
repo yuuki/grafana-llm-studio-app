@@ -1,6 +1,10 @@
 import { css } from '@emotion/css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button } from '@grafana/ui';
+import { normalizeDashboardIR } from '../spec/normalize';
+import { ComposerTools, Elapsed } from '../components/Studio/Tools';
+import { DraftHistory } from '../components/Studio/DraftHistory';
+import { useDraftHistory } from '../components/Studio/hooks/useDraftHistory';
+import { Alert, Button, Input, Field, Select } from '@grafana/ui';
 import { config, locationService } from '@grafana/runtime';
 import { extractApiError } from '../api/studioClient';
 import { DatasourceScopeSelector } from '../components/Studio/DatasourceScopeSelector';
@@ -23,8 +27,15 @@ import {
   resolveDatasourceDialect,
 } from '../datasource/allowlist';
 import { useStudioTranslation } from '../i18n';
-import { JobSnapshot, PublicConfig } from '../ir/types';
-import { listWritableFolders } from '../save/saveDashboard';
+import {
+  ALLOWED_TIME_FROM,
+  AllowedTimeFrom,
+  DashboardIR,
+  validatePlainTextClient,
+  JobSnapshot,
+  PublicConfig,
+} from '../ir/types';
+import { buildExportableDashboardJson, listWritableFolders } from '../save/saveDashboard';
 
 export const StudioPage: React.FC = () => {
   const { t, locale } = useStudioTranslation();
@@ -34,8 +45,36 @@ export const StudioPage: React.FC = () => {
   const [publicCfg, setPublicCfg] = useState<PublicConfig | null>(null);
   const [allowedDatasources, setAllowedDatasources] = useState<AllowedDatasourceOption[]>([]);
   const [selectedDsUid, setSelectedDsUid] = useState<string>('');
-  const [job, setJob] = useState<JobSnapshot | null>(null);
+  const [rawJob, setJob] = useState<JobSnapshot | null>(null);
+  const [settings, setSettings] = useState<{ id: string; title?: string; from?: AllowedTimeFrom }>();
+  const overrides = settings?.id === rawJob?.jobId ? settings : undefined;
+  const title = overrides?.title ?? rawJob?.currentIR?.title ?? '';
+  const invalidTitle = !!rawJob?.currentIR && !!validatePlainTextClient('title', title, 1, 120);
+  const job = useMemo(
+    () =>
+      rawJob?.currentIR && overrides
+        ? {
+            ...rawJob,
+            currentIR: {
+              ...rawJob.currentIR,
+              title: invalidTitle ? rawJob.currentIR.title : title.trim(),
+              timeRange: {
+                ...rawJob.currentIR.timeRange,
+                from: overrides.from ?? rawJob.currentIR.timeRange.from,
+              },
+            },
+          }
+        : rawJob,
+    [rawJob, overrides, invalidTitle, title]
+  );
+  const storageKey = ['llm-studio', currentOrgId, config.bootData?.user?.id, selectedDsUid].join(':');
+  const history = useDraftHistory(storageKey, job?.datasourceUid === selectedDsUid ? job : null, t);
+  const previous = history.versions.at(-2)?.draft;
   const [editPanelId, setEditPanelId] = useState<string>('');
+  const targetPanel = (id: string) => {
+    setEditPanelId(id);
+    document.getElementById('studio-prompt')?.focus();
+  };
   const [busyState, setBusyState] = useState<StudioBusyState>('idle');
   const [handoffFromReport, setHandoffFromReport] = useState(false);
   const [uiError, setUiError] = useState<string | null>(null);
@@ -102,7 +141,24 @@ export const StudioPage: React.FC = () => {
   );
   const canEdit = metadata.isCatalogFresh && !scopeMismatch;
 
+  const previousJson = useMemo(() => {
+    if (!previous || !selectedDatasource) {
+      return;
+    }
+    try {
+      return buildExportableDashboardJson(
+        normalizeDashboardIR(previous, selectedDatasource, publicCfg?.maxPanels ?? 6, job?.scope)
+      );
+    } catch {
+      return undefined;
+    }
+  }, [previous, selectedDatasource, publicCfg, job]);
   const validation = useStudioValidationPreview({
+    panelAction: (id) => (
+      <Button size="sm" variant="secondary" onClick={() => targetPanel(id)}>
+        {t('workflow.edit')}
+      </Button>
+    ),
     job,
     selectedDatasource,
     publicCfg,
@@ -143,6 +199,7 @@ export const StudioPage: React.FC = () => {
   });
 
   const jobWorkflow = useStudioJobWorkflow({
+    record: history.record,
     job,
     applyJobSnapshot,
     editPanelId,
@@ -189,6 +246,7 @@ export const StudioPage: React.FC = () => {
     resetImportAndSave();
     clearPreviewAndValidation();
     resetJobWorkflow();
+    setSettings(undefined);
     setJob(null);
     setHandoffFromReport(false);
     setExpanded(false);
@@ -242,7 +300,7 @@ export const StudioPage: React.FC = () => {
         const resolvedDsUid =
           handoffDs && filtered.some((d) => d.uid === handoffDs)
             ? handoffDs
-            : filtered.length > 0
+            : !handoffDs && filtered.length > 0
               ? filtered[0].uid
               : '';
 
@@ -260,7 +318,11 @@ export const StudioPage: React.FC = () => {
           if (handoffIntent) {
             jobWorkflow.setPromptText(handoffIntent);
           }
-          setHandoffFromReport(true);
+          if (handoffDs && !resolvedDsUid) {
+            setUiError(t('workflow.missingDs', { uid: handoffDs }));
+          } else {
+            setHandoffFromReport(true);
+          }
           locationService?.partial?.(
             { datasource: null, scopeLabel: null, scopeValue: null, intent: null },
             true
@@ -300,10 +362,51 @@ export const StudioPage: React.FC = () => {
     !job?.currentIR ||
     importSave.savedResult?.revision === job.currentIR.revision ||
     window.confirm(t('studio.edit.discard'));
+  const recover = async (version?: DashboardIR, redo = false) => {
+    if (
+      busyState !== 'idle' ||
+      !selectedDsUid ||
+      (version && !window.confirm(t('workflow.confirmRestore')))
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setBusyState('importing');
+    setUiError(null);
+    try {
+      const restored = await history.recover(selectedDsUid, controller.signal, version);
+      if (controller.signal.aborted) {
+        return;
+      }
+      resetImportAndSave();
+      clearPreviewAndValidation();
+      resetJobWorkflow();
+      setEditPanelId('');
+      setSettings(undefined);
+      metadata.resetMetadata();
+      metadata.setScopeLabelName(restored.scope?.labelName ?? 'service');
+      metadata.setScopeLabelValue(restored.scope?.labelValue ?? '');
+      jobWorkflow.setPromptText('');
+      history.restored(redo);
+      setJob(restored);
+      validation.setRightTab('preview');
+    } catch {
+      if (!controller.signal.aborted) {
+        setUiError(t('workflow.unavailable'));
+      }
+    } finally {
+      if (abortRef.current === controller) {
+        setBusyState('idle');
+      }
+    }
+  };
   const startOver = () => {
     if (!confirmDiscard()) {
       return;
     }
+    history.forget();
+    setSettings(undefined);
     setJob(null);
     setEditPanelId('');
     resetJobWorkflow();
@@ -316,11 +419,14 @@ export const StudioPage: React.FC = () => {
 
   let promptHint = '';
   if (!selectedDsUid) {
-    promptHint = t('studio.errors.datasourceRequired');
+    promptHint =
+      publicCfg && !allowedDatasources.length
+        ? t('workflow.noSource')
+        : t('studio.errors.datasourceRequired');
   } else if (!scopeValue) {
     promptHint = job?.importSource ? t('studio.edit.importScope') : t('studio.errors.scopeRequired');
   } else if (!scopeMismatch && !metadata.loadingCatalog) {
-    if (!metadata.isCatalogFresh) {
+    if (metadata.catalogState === 'idle') {
       promptHint = t('studio.errors.catalogRequired');
     } else if (!jobWorkflow.promptText.trim()) {
       promptHint = t('studio.prompt.required');
@@ -328,6 +434,7 @@ export const StudioPage: React.FC = () => {
   }
 
   const canSave =
+    !invalidTitle &&
     !scopeMismatch &&
     Boolean(validation.previewSpec) &&
     Boolean(validation.previewMeta) &&
@@ -349,6 +456,38 @@ export const StudioPage: React.FC = () => {
         padding: 16,
       }}
     >
+      <div role="status" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        {(['select', 'generate', 'review', 'save'] as const).map((step, i) => (
+          <span
+            key={step}
+            aria-current={
+              i === (validation.previewScene ? 3 : job?.currentIR ? 2 : canEdit ? 1 : 0) ? 'step' : undefined
+            }
+            className={css({
+              '&[aria-current]': { fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 4 },
+            })}
+          >
+            {i + 1} · {t(`workflow.${step}`)}
+          </span>
+        ))}
+        {busyState !== 'idle' && <Elapsed key={busyState} t={t} />}
+        {expanded && (
+          <Button size="sm" onClick={() => document.getElementById('studio-prompt')?.focus()}>
+            {t('workflow.controls')}
+          </Button>
+        )}
+      </div>
+      {!job && selectedDsUid && !handoffFromReport && history.resumeId && (
+        <div>
+          <Button disabled={busyState !== 'idle'} onClick={() => void recover()}>
+            {t('workflow.resume')}
+          </Button>
+          <Button disabled={busyState !== 'idle'} variant="secondary" onClick={history.forget}>
+            {t('workflow.dismiss')}
+          </Button>
+          <small>{t('workflow.resumeHint')}</small>
+        </div>
+      )}
       <StudioAlertsBanner
         t={t}
         publicCfg={publicCfg}
@@ -372,7 +511,8 @@ export const StudioPage: React.FC = () => {
         {/* Left Pane: Scope, Optional Safe Import, Chat, Status, Diff, Validation, Save/Export */}
         <div
           style={{
-            display: expanded ? 'none' : 'flex',
+            display: 'flex',
+            order: expanded ? 1 : 0,
             flexDirection: 'column',
             gap: 12,
             border: '1px solid color-mix(in srgb, currentColor 25%, transparent)',
@@ -380,57 +520,66 @@ export const StudioPage: React.FC = () => {
             padding: 12,
           }}
         >
-          <h4 style={{ margin: 0 }}>{t('studio.title')}</h4>
+          <div style={{ display: expanded ? 'none' : 'flex', flexDirection: 'column', gap: 12 }}>
+            <h4 style={{ margin: 0 }}>{t('studio.title')}</h4>
 
-          <DatasourceScopeSelector
-            t={t}
-            allowedDatasources={allowedDatasources}
-            selectedDsUid={selectedDsUid}
-            disabled={busyState !== 'idle'}
-            onSelectDatasource={(uid) => {
-              if (uid !== selectedDsUid && confirmDiscard()) {
-                setSelectedDsUid(uid);
-              }
-            }}
-            selectedDatasource={selectedDatasource}
-            activeDialect={activeDialect}
-            scopeLabelName={metadata.scopeLabelName}
-            onSelectScopeLabelName={metadata.changeName}
-            scopeLabelValue={metadata.scopeLabelValue}
-            onChangeScopeLabelValue={metadata.changeValue}
-            scopeLabelValues={metadata.scopeLabelValues}
-            loadingCatalog={metadata.loadingCatalog}
-            catalogCount={metadata.catalog.length}
-            catalogTruncated={metadata.catalogTruncated}
-            isCatalogFresh={metadata.isCatalogFresh}
-            onLoadScopeValues={metadata.handleLoadScopeValues}
-            onLoadScopedCatalog={metadata.handleLoadScopedCatalog}
-          />
+            <DatasourceScopeSelector
+              t={t}
+              allowedDatasources={allowedDatasources}
+              selectedDsUid={selectedDsUid}
+              disabled={busyState !== 'idle'}
+              onSelectDatasource={(uid) => {
+                if (!selectedDsUid && uid && !job) {
+                  prevContextKeyRef.current = `${currentOrgId}:${uid}`;
+                  setSelectedDsUid(uid);
+                  setUiError(null);
+                  return;
+                }
+                if (uid !== selectedDsUid && confirmDiscard()) {
+                  setSelectedDsUid(uid);
+                }
+              }}
+              selectedDatasource={selectedDatasource}
+              activeDialect={activeDialect}
+              scopeLabelName={metadata.scopeLabelName}
+              onSelectScopeLabelName={metadata.changeName}
+              scopeLabelValue={metadata.scopeLabelValue}
+              onChangeScopeLabelValue={metadata.changeValue}
+              scopeLabelValues={metadata.scopeLabelValues}
+              catalogState={metadata.catalogState}
+              loadingCatalog={metadata.loadingCatalog}
+              catalogCount={metadata.catalog.length}
+              catalogTruncated={metadata.catalogTruncated}
+              isCatalogFresh={metadata.isCatalogFresh}
+              onLoadScopeValues={metadata.handleLoadScopeValues}
+              onLoadScopedCatalog={metadata.handleLoadScopedCatalog}
+            />
 
-          <SafeImportPanel
-            t={t}
-            selectedDsUid={selectedDsUid}
-            selectedDatasource={selectedDatasource}
-            busyState={busyState}
-            showImportPanel={importSave.showImportPanel}
-            onToggleImportPanel={() => importSave.setShowImportPanel((prev) => !prev)}
-            importUid={importSave.importUid}
-            onChangeImportUid={importSave.setImportUid}
-            importReport={importSave.importReport}
-            importReady={!scopeValue || metadata.isCatalogFresh}
-            onImportExistingDashboard={() => {
-              if (confirmDiscard()) {
-                void importSave.handleImportExistingDashboard().then((imported) => {
-                  if (imported) {
-                    jobWorkflow.resetJobWorkflow();
-                    jobWorkflow.setPromptText('');
-                    setEditPanelId('');
-                  }
-                });
-              }
-            }}
-          />
-
+            <SafeImportPanel
+              t={t}
+              selectedDsUid={selectedDsUid}
+              selectedDatasource={selectedDatasource}
+              busyState={busyState}
+              showImportPanel={importSave.showImportPanel}
+              onToggleImportPanel={() => importSave.setShowImportPanel((prev) => !prev)}
+              importUid={importSave.importUid}
+              onChangeImportUid={importSave.setImportUid}
+              importReport={importSave.importReport}
+              importReady={!scopeValue || metadata.isCatalogFresh}
+              onImportExistingDashboard={() => {
+                if (confirmDiscard()) {
+                  void importSave.handleImportExistingDashboard().then((imported) => {
+                    if (imported) {
+                      history.reset();
+                      jobWorkflow.resetJobWorkflow();
+                      jobWorkflow.setPromptText('');
+                      setEditPanelId('');
+                    }
+                  });
+                }
+              }}
+            />
+          </div>
           {job?.currentIR && (
             <>
               <strong>
@@ -445,7 +594,31 @@ export const StudioPage: React.FC = () => {
               </Button>
             </>
           )}
-          {scopeMismatch && <Alert severity="warning" title={t('studio.edit.mismatch')} />}
+          {scopeMismatch && (
+            <Alert severity="warning" title={t('studio.edit.mismatch')}>
+              <Button
+                disabled={busyState !== 'idle'}
+                onClick={() => {
+                  metadata.restoreScope(job?.scope?.labelName ?? 'service', job?.scope?.labelValue ?? '');
+                }}
+              >
+                {t('workflow.backScope')}
+              </Button>
+              <Button disabled={busyState !== 'idle'} onClick={startOver}>
+                {t('workflow.newScope', { scope: scopeValue })}
+              </Button>
+            </Alert>
+          )}
+          <ComposerTools
+            t={t}
+            catalog={metadata.isCatalogFresh ? metadata.catalog : []}
+            append={(text) => {
+              jobWorkflow.setPromptText((old) =>
+                old === t('studio.prompt.defaultText') ? text : [old, text].filter(Boolean).join(' ')
+              );
+              document.getElementById('studio-prompt')?.focus();
+            }}
+          />
           <PromptAndActionsSection
             previousPrompt={jobWorkflow.previousPrompt}
             hint={promptHint}
@@ -465,10 +638,21 @@ export const StudioPage: React.FC = () => {
             onUndo={jobWorkflow.handleUndo}
           />
 
+          {job?.currentIR && (
+            <DraftHistory
+              t={t}
+              versions={history.versions}
+              redo={history.redo}
+              disabled={busyState !== 'idle' || scopeMismatch}
+              onRestore={recover}
+            />
+          )}
           {job && <JobStatusCard t={t} job={job} />}
 
           {validation.validationResults.length > 0 && (
             <ValidationResultsPanel
+              checkedAt={validation.checkedAt}
+              onTarget={targetPanel}
               t={t}
               validationResults={validation.validationResults}
               syntaxErrorCount={validation.syntaxErrors.length}
@@ -480,26 +664,56 @@ export const StudioPage: React.FC = () => {
           )}
 
           {job?.currentIR && (
-            <SaveAndExportSection
-              t={t}
-              job={job}
-              folderOptions={importSave.folderOptions}
-              selectedFolderUid={importSave.selectedFolderUid}
-              onSelectFolderUid={importSave.setSelectedFolderUid}
-              canOptInUpdate={importSave.canOptInUpdate}
-              optInUpdateExisting={importSave.optInUpdateExisting}
-              onChangeOptInUpdateExisting={importSave.setOptInUpdateExisting}
-              scopeMismatch={scopeMismatch}
-              canSave={canSave}
-              busyState={busyState}
-              onSaveDashboard={importSave.handleSaveDashboard}
-              onExportJson={importSave.handleExportJson}
-            />
+            <>
+              <Field label={t('workflow.title')}>
+                <Input
+                  disabled={busyState !== 'idle'}
+                  value={title}
+                  aria-invalid={invalidTitle}
+                  onChange={(e) => {
+                    setSettings({ ...overrides, id: job.jobId, title: e.currentTarget.value });
+                    importSave.setSavedResult(null);
+                  }}
+                />
+              </Field>
+              {invalidTitle && <span role="alert">{t('workflow.invalidTitle')}</span>}
+              <Field label={t('workflow.range')}>
+                <Select
+                  disabled={busyState !== 'idle'}
+                  value={job.currentIR.timeRange.from}
+                  options={ALLOWED_TIME_FROM.map((from) => ({ value: from, label: from.slice(4) }))}
+                  onChange={(v) => {
+                    if (v.value) {
+                      setSettings({ ...overrides, id: job.jobId, from: v.value });
+                      clearPreviewAndValidation();
+                      importSave.setSavedResult(null);
+                    }
+                  }}
+                />
+              </Field>
+              <SaveAndExportSection
+                t={t}
+                job={job}
+                folderOptions={importSave.folderOptions}
+                selectedFolderUid={importSave.selectedFolderUid}
+                onSelectFolderUid={importSave.setSelectedFolderUid}
+                canOptInUpdate={importSave.canOptInUpdate}
+                optInUpdateExisting={importSave.optInUpdateExisting}
+                onChangeOptInUpdateExisting={importSave.setOptInUpdateExisting}
+                scopeMismatch={scopeMismatch || invalidTitle}
+                canSave={canSave}
+                busyState={busyState}
+                onSaveDashboard={importSave.handleSaveDashboard}
+                onExportJson={importSave.handleExportJson}
+              />
+            </>
           )}
         </div>
 
         {/* Right Pane: Explicit Validation Trigger + Mounted Scenes Preview / IR / Foundation JSON */}
         <StudioPreviewPane
+          previousIr={previous ? JSON.stringify(previous, null, 2) : undefined}
+          previousJson={previousJson}
           expanded={expanded}
           onToggleExpanded={() => setExpanded(!expanded)}
           t={t}

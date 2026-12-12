@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Studio and Reports
+- Select a scope with searchable suggestions, browse available metrics, insert templates and submit with Ctrl/Cmd+Enter. Studio also offers direct panel editing, expanded review controls, dashboard naming and time selection, and searchable JSON comparisons.
+- Recheck empty results immediately and successful queries after one minute, or refresh all checks on demand. Each result shows its check time and recovery guidance.
+- Review local request history, restore revisions and redo edits as validated copies. Resume the last accessible backend draft in the same tab while the job is available.
+- Compare recent reports, filter evidence, inspect exclusions and open source panels. An unavailable handoff datasource now requires explicit selection.
+
 ### Added
 - Studio discovers metrics after scope input, explains missing prerequisites, remembers the last request and offers a separate new draft action. The editor adapts to narrow screens and supports an expanded preview. Studio and Reports share paged dashboard search.
 - **SSH deployment script (`npm run deploy:grafana:ssh`, `scripts/deploy-plugin-ssh.sh`):** Builds the frontend and one backend binary locally and installs them into a remote Grafana's plugin directory over SSH, with optional `sudo` (prompting once for its password when needed) and Grafana restart, like the maintainer's other plugins. `make test-scripts` tests it.
