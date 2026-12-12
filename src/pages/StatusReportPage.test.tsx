@@ -5,6 +5,11 @@ import { JobSnapshot } from '../ir/types';
 import { StatusReportPage } from './StatusReportPage';
 
 const mockPush = jest.fn();
+const mockScopeValues = jest.fn();
+
+jest.mock('../datasource/metadata', () => ({
+  fetchScopeLabelValues: (...args: unknown[]) => mockScopeValues(...args),
+}));
 const mockFetchPublicConfig = jest.fn();
 const mockAnalyzeStatus = jest.fn();
 const mockCancelDraftJob = jest.fn();
@@ -217,6 +222,25 @@ describe('StatusReportPage', () => {
     });
     mockAnalyzeStatus.mockResolvedValue(makeReportSnapshot());
     mockCopyText.mockResolvedValue(true);
+  });
+
+  test('suggests optional scope values without replacing manual input or retaining stale labels', async () => {
+    mockScopeValues.mockResolvedValueOnce(['api', 'worker']);
+    render(<StatusReportPage />);
+    await waitFor(() => expect(mockListExistingDashboards).toHaveBeenCalled());
+    const input = screen.getByPlaceholderText('e.g., checkout-api') as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'manual' } });
+    await waitFor(() => expect(Array.from(input.list!.options, (o) => o.value)).toEqual(['api', 'worker']));
+    expect(input.value).toBe('manual');
+    expect(mockScopeValues).toHaveBeenCalledWith(
+      'prom-main', 'service', 3600, 100, expect.any(AbortSignal), 'prometheus'
+    );
+    fireEvent.change(input, { target: { value: input.list!.options[1].value } });
+    expect(input.value).toBe('worker');
+    fireEvent.change(screen.getByLabelText('Scope Filter Label (Optional)'), { target: { value: 'job' } });
+    const updated = screen.getByPlaceholderText('e.g., checkout-api') as HTMLInputElement;
+    expect(updated.list!.options).toHaveLength(0);
   });
 
   test('1-click alerts-only flow analyzes, redacts secrets, copies Markdown with immutable report language, and hands off to Studio', async () => {

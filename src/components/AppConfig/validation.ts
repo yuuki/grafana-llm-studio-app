@@ -219,24 +219,34 @@ export interface AppConfigValidationInput {
 
 export type TranslateFn = (key: TranslationKey, vars?: Record<string, string | number>) => string;
 
+export const numericRanges = {
+  maxPanels: [1, 6],
+  maxRepairAttempts: [0, 2],
+  maxOutputTokens: [256, 8192],
+  llmTimeoutSeconds: [5, 120],
+  jobDeadlineSeconds: [10, 180],
+  maxConcurrentJobs: [1, 16],
+  validationTimeoutSeconds: [2, 30],
+  maxConcurrentQueries: [1, 4],
+  jobTtlMinutes: [1, 1440],
+  redisDb: [0, 15],
+} as const;
+
+export type NumericSetting = keyof typeof numericRanges;
+
 function validateNumericRanges(input: AppConfigValidationInput, t: TranslateFn): string | null {
-  const checks: Array<[string, number, number, number]> = [
-    [t('appConfig.validation.fields.maxPanels'), input.maxPanels, 1, 6],
-    [t('appConfig.validation.fields.maxRepairAttempts'), input.maxRepairAttempts, 0, 2],
-    [t('appConfig.validation.fields.maxOutputTokens'), input.maxOutputTokens, 256, 8192],
-    [t('appConfig.validation.fields.llmTimeoutSeconds'), input.llmTimeoutSeconds, 5, 120],
-    [t('appConfig.validation.fields.jobDeadlineSeconds'), input.jobDeadlineSeconds, 10, 180],
-    [t('appConfig.validation.fields.maxConcurrentJobs'), input.maxConcurrentJobs, 1, 16],
-    [t('appConfig.validation.fields.validationTimeoutSeconds'), input.validationTimeoutSeconds, 2, 30],
-    [t('appConfig.validation.fields.maxConcurrentQueries'), input.maxConcurrentQueries, 1, 4],
-    [t('appConfig.validation.fields.jobTtlMinutes'), input.jobTtlMinutes, 1, 1440],
-  ];
-  if (input.jobStoreBackend === 'redis') {
-    checks.push([t('appConfig.validation.fields.redisDb'), input.redisDb, 0, 15]);
-  }
-  for (const [label, val, minVal, maxVal] of checks) {
-    if (!Number.isInteger(val) || val < minVal || val > maxVal) {
-      return t('appConfig.validation.numberRange', { label, min: minVal, max: maxVal });
+  for (const key of Object.keys(numericRanges) as NumericSetting[]) {
+    if (key === 'redisDb' && input.jobStoreBackend !== 'redis') {
+      continue;
+    }
+    const [min, max] = numericRanges[key];
+    const val = input[key];
+    if (!Number.isInteger(val) || val < min || val > max) {
+      return t('appConfig.validation.numberRange', {
+        label: t(`appConfig.validation.fields.${key}`),
+        min,
+        max,
+      });
     }
   }
   return null;
