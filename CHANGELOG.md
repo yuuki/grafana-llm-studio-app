@@ -41,11 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - English (default) and Japanese (`ja`) UI internationalization via Grafana's shared `i18next` runtime.
 
 ### Changed
-- Development, CI and releases use Node.js 26 and Go 1.27.4 (`mise.toml`).
-- The PromQL validator uses the Prometheus parser `v0.311.3` through `parser.NewParser`, with every experimental parser option off as before.
+- Development, CI and releases use Node.js 26.15.0 and Go 1.27.5 (`mise.toml`); the backend is built with Go 1.27.5.
+- The backend uses `grafana-plugin-sdk-go` `v0.303.3` (plugin protocol version 2, as before).
+- The PromQL validator uses the Prometheus parser `v0.317.0` through `parser.NewParser`, with every experimental parser option off as before.
+- The live preview uses `@grafana/scenes` `9.3.4`.
 
 ### Security
 - Update the Go modules with vulnerabilities reachable from the backend: `google.golang.org/grpc`, OpenTelemetry, `golang.org/x/net`, `golang.org/x/text`, `github.com/klauspost/compress`, `github.com/getkin/kin-openapi` and `github.com/prometheus/prometheus`.
+- Update `golang.org/x/net` to `v0.65.0` for GO-2026-7051 (excessive CPU use in IDNA processing, reachable through `llmclient`).
 
 ## [0.1.0] - 2026-11-22
 
