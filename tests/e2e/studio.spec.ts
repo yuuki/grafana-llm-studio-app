@@ -113,7 +113,7 @@ test.describe('LLM Dashboard Studio live E2E', () => {
       await page.goto(`/a/${PLUGIN_ID}`, { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('studio-page')).toBeVisible();
       await expect(page.getByTestId('studio-mock-banner')).toBeVisible();
-      await expect(page.getByText('LLM Dashboard Studio (MVP)')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'LLM Dashboard Studio', level: 1 })).toBeVisible();
       await expect(page.getByText(/Prometheus Main \(prom-main\)/)).toBeVisible();
 
       // 2. Scoped metric catalog loading from live Prometheus

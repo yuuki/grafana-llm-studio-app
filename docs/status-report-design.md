@@ -113,7 +113,7 @@ Instead of reusing `convertGrafanaDashboardToIR`, extracts queries directly from
 - **Window & Step Alignment:**
   - Windows: `15m` (`intervalMs: 15_000`), `1h` (`intervalMs: 60_000`), `6h` (`intervalMs: 300_000`), `24h` (`intervalMs: 900_000`) — keeping ~60–96 points per series while remaining compatible with `rate(...[$__rate_interval])`.
   - Baseline: `preceding` (`[fromMs - duration, fromMs]`), `24h_ago` (`[fromMs - 24h, toMs - 24h]`), or `none`.
-  - `/api/ds/query` passes string epoch ms (`String(fromMs)`, `String(toMs)`), explicit `intervalMs`, `maxDataPoints: 100`.
+  - `/api/ds/query` passes string epoch ms (`String(fromMs)`, `String(toMs)`), explicit `intervalMs`, `maxDataPoints` equal to the window divided by `intervalMs`, so that the step matches the expected step count.
 - **DataFrame Parsing & Robust Math (`ev-metric-1` .. `ev-metric-N`, max `MAX_METRIC_EVIDENCE = 20`):**
   - Parses both long and wide Grafana DataFrames via `frame.schema.fields` (`type === 'time'` + numeric value fields with `field.labels` / `field.name`).
   - Filters strictly with `Number.isFinite(v)` (ignoring `null`, `NaN`, `±Infinity`, string `"NaN"`).

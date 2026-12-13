@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The live preview uses `@grafana/scenes` `9.3.4`.
 
 ### Fixed
+- Studio shows its own breadcrumb, menu item and browser title, also after "Investigate in Studio". Reports no longer show two titles.
+- Restoring or redoing a version keeps the loaded metrics, and resuming a draft reloads them, so editing continues without another fetch.
+- Save results and errors scroll into view, and the save section offers validation when the latest draft is not validated yet.
+- Job summaries and errors follow the UI language instead of always being Japanese.
+- The evidence filters of a report are usable again: Grafana's global styles reduced them to a thin line.
+- Reports over 24 hours no longer count complete series as 25% missing. Series with gaps are marked as partial data instead of "No data".
+- The dashboard search comes before the import button.
 - Studio confirms unsaved draft replacement, isolates metadata requests and prevents mismatched scope edits and stale previews. Reports show collection conditions, warn about excluded queries and changed settings, and distinguish missing data from normal metrics.
 - Existing dashboard updates preserve panel query settings when switching visualizations and apply the preview's scope to imported query variables, clearing stale cached choices. Job validation preserves significant whitespace in literal scope values and rejects unsupported scope labels.
 - Legacy Redis passwords require an operator-pinned endpoint with TLS. Re-enter the password in App Config to bind it to the current address and TLS mode. Legacy Grafana tokens use the trusted Grafana base URL, or the default localhost URL when no trusted URL is available.

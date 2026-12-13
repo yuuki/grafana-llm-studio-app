@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button } from '@grafana/ui';
 import { DashboardIR } from '../../ir/types';
+import { localizeServerMessage } from './serverMessages';
 import { StudioTranslateFn } from './types';
 
 interface Props {
@@ -28,7 +29,7 @@ export function DraftHistory({ versions, redo, disabled, onRestore, t }: Props) 
                 {draft.title} · {t('studio.job.revision', { revision: draft.revision })}
               </strong>
               <p>{request}</p>
-              {summary && <p>{summary}</p>}
+              {summary && <p>{localizeServerMessage(summary, t)}</p>}
               {idx < versions.length - 1 && (
                 <Button
                   size="sm"

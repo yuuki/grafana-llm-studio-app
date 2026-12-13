@@ -1,7 +1,7 @@
 import { config } from '@grafana/runtime';
 import type { ReportSources } from '../../hooks/useStatusReportWorkflow';
 import React, { useState } from 'react';
-import { Alert, Badge, Button } from '@grafana/ui';
+import { Alert, Badge, Button, Select } from '@grafana/ui';
 import { TranslationKey } from '../../i18n';
 import { AnalyzeStatusPayload, StatusReportIR } from '../../ir/types';
 
@@ -94,33 +94,44 @@ export const EvidenceInspectorPane: React.FC<EvidenceInspectorPaneProps> = ({
         <>
           <div style={{ fontSize: '12px', opacity: 0.85 }}>
             {t('report.evidence.summaryBadges', {
-              alerts: collectedPayload.evidence.alerts.length,
-              rules: collectedPayload.evidence.rules.length,
-              metrics: collectedPayload.evidence.metrics.length,
+              alerts: original!.evidence.alerts.length,
+              rules: original!.evidence.rules.length,
+              metrics: original!.evidence.metrics.length,
               redacted: redactionCount,
             })}
           </div>
 
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             {link()}
-            <select aria-label={t('workflow.kind')} value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="">{t('workflow.kind')}</option>
-              {(['alerts', 'rules', 'metrics', 'notes'] as const).map((k) => (
-                <option key={k} value={k}>
-                  {t(`workflow.${k}`)}
-                </option>
-              ))}
-            </select>
-            <select
+            {/* Not a native <select>: Grafana's global CSS reduces its height to 4px. */}
+            <Select
+              inputId="report-evidence-kind"
+              aria-label={t('workflow.kind')}
+              width={26}
+              value={kind}
+              options={[
+                { label: t('workflow.kind'), value: '' },
+                ...(['alerts', 'rules', 'metrics', 'notes'] as const).map((k) => ({
+                  label: t(`workflow.${k}`),
+                  value: k as string,
+                })),
+              ]}
+              onChange={(v) => setKind(v.value ?? '')}
+            />
+            <Select
+              inputId="report-evidence-severity"
               aria-label={t('workflow.severity')}
+              width={26}
               value={severity}
-              onChange={(e) => setSeverity(e.target.value)}
-            >
-              <option value="">{t('workflow.severity')}</option>
-              {[...new Set([...levels.values()].flatMap((set) => [...set]))].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
+              options={[
+                { label: t('workflow.severity'), value: '' },
+                ...[...new Set([...levels.values()].flatMap((set) => [...set]))].map((v) => ({
+                  label: v,
+                  value: v,
+                })),
+              ]}
+              onChange={(v) => setSeverity(v.value ?? '')}
+            />
           </div>
           {(kind || severity) && pendingPayload && <small>{t('workflow.viewOnly')}</small>}
           {!!sources?.exclusions.length && (
@@ -276,7 +287,15 @@ export const EvidenceInspectorPane: React.FC<EvidenceInspectorPaneProps> = ({
                     <strong>{m.panelTitle}</strong>
                     {sources?.sourceIds?.[m.id] && link(sources.sourceIds[m.id])}
                     <Badge
-                      text={m.anomalyHint === 'missing_data' ? t('report.evidence.missing') : m.anomalyHint}
+                      text={
+                        m.anomalyHint !== 'missing_data'
+                          ? m.anomalyHint
+                          : m.current
+                            ? t('report.evidence.partial', {
+                                percent: Math.round(m.current.missingRatio * 100),
+                              })
+                            : t('report.evidence.missing')
+                      }
                       color={
                         m.anomalyHint === 'degraded' || m.anomalyHint === 'query_error'
                           ? 'red'

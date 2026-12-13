@@ -2,6 +2,7 @@ import { getKnownStageLabel } from '../shared/stageLabels';
 import React from 'react';
 import { Alert, Badge } from '@grafana/ui';
 import { DiffEntry, JobSnapshot } from '../../ir/types';
+import { localizeServerMessage } from './serverMessages';
 import { StudioTranslateFn } from './types';
 
 export interface JobStatusCardProps {
@@ -71,7 +72,7 @@ export const JobStatusCard: React.FC<JobStatusCardProps> = ({ t, job }) => (
         {job.currentIR.variables.map((v) => `$${v.name} (${v.type})`).join(', ')}
       </div>
     )}
-    {job.summary && <div style={{ fontSize: 13 }}>{job.summary}</div>}
+    {job.summary && <div style={{ fontSize: 13 }}>{localizeServerMessage(job.summary, t)}</div>}
     {job.warnings && job.warnings.length > 0 && (
       <div data-testid="studio-job-warnings" style={{ fontSize: 12, fontWeight: 600 }}>
         <strong>{t('studio.job.warningsLabel')}</strong> {job.warnings.join(' / ')}
@@ -79,7 +80,7 @@ export const JobStatusCard: React.FC<JobStatusCardProps> = ({ t, job }) => (
     )}
     {job.errorMessage && (
       <Alert title={t('studio.job.messageTitle')} severity="warning">
-        {job.errorMessage}
+        {localizeServerMessage(job.errorMessage, t)}
       </Alert>
     )}
     {job.lastDiff && job.lastDiff.length > 0 && (

@@ -5,7 +5,7 @@ import { ComposerTools, Elapsed } from '../components/Studio/Tools';
 import { DraftHistory } from '../components/Studio/DraftHistory';
 import { useDraftHistory } from '../components/Studio/hooks/useDraftHistory';
 import { Alert, Button, Input, Field, Select } from '@grafana/ui';
-import { config, locationService } from '@grafana/runtime';
+import { config, locationService, PluginPage } from '@grafana/runtime';
 import { extractApiError } from '../api/studioClient';
 import { DatasourceScopeSelector } from '../components/Studio/DatasourceScopeSelector';
 import { useScopedMetadataCatalog } from '../components/Studio/hooks/useScopedMetadataCatalog';
@@ -37,7 +37,7 @@ import {
 } from '../ir/types';
 import { buildExportableDashboardJson, listWritableFolders } from '../save/saveDashboard';
 
-export const StudioPage: React.FC = () => {
+const StudioEditor: React.FC = () => {
   const { t, locale } = useStudioTranslation();
   const currentOrgId = config.bootData?.user?.orgId ?? 1;
 
@@ -384,9 +384,16 @@ export const StudioPage: React.FC = () => {
       resetJobWorkflow();
       setEditPanelId('');
       setSettings(undefined);
-      metadata.resetMetadata();
-      metadata.setScopeLabelName(restored.scope?.labelName ?? 'service');
-      metadata.setScopeLabelValue(restored.scope?.labelValue ?? '');
+      // A copy of the current draft keeps its scope and so the loaded metrics. Otherwise reload them.
+      const scopeName = restored.scope?.labelName ?? 'service';
+      const scopeLabel = restored.scope?.labelValue ?? '';
+      if (
+        !metadata.isCatalogFresh ||
+        scopeName !== metadata.scopeLabelName ||
+        scopeLabel !== scopeValue
+      ) {
+        metadata.restoreScope(scopeName, scopeLabel);
+      }
       jobWorkflow.setPromptText('');
       history.restored(redo);
       setJob(restored);
@@ -453,7 +460,6 @@ export const StudioPage: React.FC = () => {
         display: 'flex',
         flexDirection: 'column',
         gap: 12,
-        padding: 16,
       }}
     >
       <div role="status" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -478,7 +484,7 @@ export const StudioPage: React.FC = () => {
         )}
       </div>
       {!job && selectedDsUid && !handoffFromReport && history.resumeId && (
-        <div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <Button disabled={busyState !== 'idle'} onClick={() => void recover()}>
             {t('workflow.resume')}
           </Button>
@@ -521,8 +527,6 @@ export const StudioPage: React.FC = () => {
           }}
         >
           <div style={{ display: expanded ? 'none' : 'flex', flexDirection: 'column', gap: 12 }}>
-            <h4 style={{ margin: 0 }}>{t('studio.title')}</h4>
-
             <DatasourceScopeSelector
               t={t}
               allowedDatasources={allowedDatasources}
@@ -589,9 +593,16 @@ export const StudioPage: React.FC = () => {
                     : t('studio.edit.unscoped'),
                 })}
               </strong>
-              <Button variant="secondary" disabled={busyState !== 'idle'} onClick={startOver}>
-                {t('studio.edit.newDraft')}
-              </Button>
+              <div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busyState !== 'idle'}
+                  onClick={startOver}
+                >
+                  {t('studio.edit.newDraft')}
+                </Button>
+              </div>
             </>
           )}
           {scopeMismatch && (
@@ -703,6 +714,8 @@ export const StudioPage: React.FC = () => {
                 scopeMismatch={scopeMismatch || invalidTitle}
                 canSave={canSave}
                 busyState={busyState}
+                canValidate={!scopeMismatch && Boolean(selectedDatasource)}
+                onValidate={() => void validation.handleValidateAndPreview()}
                 onSaveDashboard={importSave.handleSaveDashboard}
                 onExportJson={importSave.handleExportJson}
               />
@@ -728,5 +741,16 @@ export const StudioPage: React.FC = () => {
         />
       </div>
     </div>
+  );
+};
+
+// PluginPage sets the breadcrumb, the active menu item and the browser title. Without it, they
+// stay empty or keep the values of the page that the user came from.
+export const StudioPage: React.FC = () => {
+  const { t } = useStudioTranslation();
+  return (
+    <PluginPage renderTitle={() => <h1>{t('studio.title')}</h1>}>
+      <StudioEditor />
+    </PluginPage>
   );
 };

@@ -216,4 +216,24 @@ describe('report/metricsCollector', () => {
     await expect(p).rejects.toThrow();
     expect(unsubSpy).toHaveBeenCalledTimes(1);
   });
+
+  test.each([
+    ['15m', 60],
+    ['1h', 60],
+    ['6h', 72],
+    ['24h', 96],
+  ] as const)('requests one point per step for the %s window', async (window, points) => {
+    mockFetch.mockReturnValue(of({ data: { results: {} } }));
+    await collectDashboardMetricEvidence(
+      [
+        {
+          panelKey: 'panel-1',
+          title: 'Requests',
+          queries: [{ refId: 'A', expr: 'up', datasourceUid: 'prom-main', datasourceType: 'prometheus' }],
+        },
+      ] as ExtractedReportPanel[],
+      { window, baselineMode: 'none' }
+    );
+    expect(mockFetch.mock.calls[0][0].data.queries[0].maxDataPoints).toBe(points);
+  });
 });
