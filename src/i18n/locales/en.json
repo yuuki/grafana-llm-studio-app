@@ -1,6 +1,6 @@
 {
   "studio": {
-    "title": "LLM Dashboard Studio (MVP)",
+    "title": "LLM Dashboard Studio",
     "mockBanner": {
       "title": "Development/Testing Mock LLM Mode",
       "body": "Currently running with llmMode=mock. Switch to grafana-llm-app mode in App Config for production use."
@@ -33,7 +33,7 @@
       "fetch": "Fetch Scoped Metrics",
       "fetching": "Fetching...",
       "loadedPrefix": "Available metrics ",
-      "loadedUnit": "items",
+      "loadedUnit": " items",
       "truncatedSuffix": "(truncated at limit)",
       "staleSuffix": "(scope changed — re-fetch required)"
     },
@@ -370,7 +370,8 @@
       "excluded": "Excluded {{total}} queries outside the selected datasource or without a verifiable match for the selected scope.",
       "limit": "Selected the top {{max}} of {{total}} compatible panels.",
       "skipped": "Skipped {{total}} panels without compatible queries for this selection.",
-      "noPanels": "No matching panels in {{title}}. Analyzing alerts only."
+      "noPanels": "No matching panels in {{title}}. Analyzing alerts only.",
+      "partial": "Partial data ({{percent}}% missing)"
     },
     "result": {
       "heading": "Analysis Report",
@@ -488,7 +489,7 @@
     "controls": "Edit and save",
     "resume": "Resume last draft",
     "dismiss": "Forget",
-    "resumeHint": "Restores the last server draft until it expires. Reload metrics for editing. Save as a copy.",
+    "resumeHint": "Restores the last server draft until it expires and reloads its metrics. Save as a copy.",
     "invalidTitle": "Use 1–120 characters of plain text.",
     "range": "Dashboard time range (preview and save)",
     "panel": "Open panel",
@@ -517,6 +518,34 @@
     "variable": "Variable",
     "targetSource": "Datasource",
     "queryId": "Query ID",
-    "noSource": "No eligible datasource. Ask an administrator to check the allowlist and your permissions."
+    "noSource": "No eligible datasource. Ask an administrator to check the allowlist and your permissions.",
+    "validateNow": "Validate this draft"
+  },
+  "serverMessage": {
+    "generated": "Draft generated. Validate and preview it to review the result.",
+    "imported": "Imported dashboard {{uid}} as a draft. Validate and preview it to review the result.",
+    "restored": "Restored this version as a new draft. Validate and preview it before saving.",
+    "undone": "Undid the last change and restored the previous draft.",
+    "repaired": "Repaired the panels with syntax errors. Validate the changed panels again.",
+    "noCandidates": "The selected scope has no available metrics, so nothing was generated.",
+    "cancelled": "Generation was cancelled.",
+    "noMatchingMetrics": "No metric in the selected scope matches this request.",
+    "unknownMetric": "Rejected a metric that is not in the catalog:",
+    "schemaFailed": "Dashboard schema check failed:",
+    "queryFailed": "{{dialect}} check of the draft failed:",
+    "patchSchemaFailed": "Schema check of the edit failed:",
+    "patchApplyFailed": "Could not apply the edit:",
+    "patchQueryFailed": "{{dialect}} check of the edit failed:",
+    "repairFailed": "Automatic repair failed:",
+    "repairSchemaFailed": "Schema check of the repair failed:",
+    "repairApplyFailed": "Could not apply the repair:",
+    "repairQueryFailed": "{{dialect}} and scope check of the repair failed:",
+    "wrongPanel": "Rejected an edit outside the selected panel {{panel}} ({{operation}})",
+    "repairWrongPanel": "Rejected a repair outside the failing panels ({{operation}})",
+    "repairDatasource": "A repair cannot change the datasource",
+    "repairQueryOnly": "A repair can only change the {{dialect}} query of a failing panel",
+    "repairDialect": "A repair cannot change the query language ({{from}} -> {{to}})",
+    "cancelledUnchanged": "Cancelled. The draft is unchanged.",
+    "cancelledRunning": "Cancelled the running operation."
   }
 }

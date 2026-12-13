@@ -85,13 +85,20 @@ jest.mock('@grafana/ui', () => ({
     value,
     onChange,
     inputId,
+    'aria-label': ariaLabel,
   }: {
     options: Array<{ label: string; value: string }>;
     value?: string;
     onChange: (v: { value: string }) => void;
     inputId?: string;
+    'aria-label'?: string;
   }) => (
-    <select id={inputId} value={value} onChange={(e) => onChange({ value: e.target.value })}>
+    <select
+      id={inputId}
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(e) => onChange({ value: e.target.value })}
+    >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
@@ -397,6 +404,15 @@ describe('StatusReportPage', () => {
           thresholdBreached: 'critical',
           anomalyHint: 'degraded',
         },
+        {
+          id: 'ev-metric-2',
+          panelTitle: 'Request Rate',
+          queryStatus: 'ok',
+          current: { latest: 5, avg: 5, p95: 6, min: 4, max: 6, sampleCount: 30, missingRatio: 0.5 },
+          trend: 'stable',
+          thresholdBreached: 'none',
+          anomalyHint: 'missing_data',
+        },
       ],
       warnings: [],
       sourceIds: { 'ev-metric-1': 1 },
@@ -418,13 +434,16 @@ describe('StatusReportPage', () => {
     expect(mockCollectMetrics).toHaveBeenCalledTimes(1);
     const sentPayload = mockAnalyzeStatus.mock.calls[0][0];
     expect(sentPayload.dashboardContext?.uid).toBe('dash-checkout');
-    expect(sentPayload.evidence.metrics).toHaveLength(1);
+    expect(sentPayload.evidence.metrics).toHaveLength(2);
+    expect(screen.getByText('Partial data (50% missing)')).toBeTruthy();
     expect(sentPayload.sourceIds).toBeUndefined();
     expect((await screen.findByText('Open panel')).getAttribute('href')).toBe(
       '/d/dash-checkout/_?viewPanel=1'
     );
     fireEvent.change(screen.getByLabelText('All evidence types'), { target: { value: 'alerts' } });
     expect(screen.queryByText('Open panel')).toBeNull();
+    // The counts describe what was collected, not what the filter shows.
+    expect(screen.getByText(/Metrics: 2/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('All evidence types'), { target: { value: 'metrics' } });
     expect(screen.getByText('Open panel')).toBeTruthy();
   });

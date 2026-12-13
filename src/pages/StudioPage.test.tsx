@@ -114,6 +114,7 @@ jest.mock('@grafana/runtime', () => ({
     getLocation: () => ({ search: mockLocationSearch }),
     partial: (...args: unknown[]) => mockLocationPartial(...args),
   },
+  PluginPage: ({ children }: { children?: React.ReactNode }) => <div data-testid="plugin-page">{children}</div>,
 }));
 
 jest.mock('@grafana/ui', () => ({
@@ -295,6 +296,29 @@ describe.each(SUPPORTED_LOCALES)(
       expect(mockGetJob).toHaveBeenCalledWith('recover-this', expect.any(AbortSignal));
       expect(mockRunDryRunValidation).not.toHaveBeenCalled();
       expect((screen.getByText(t('studio.save.saveNewDashboard')) as HTMLButtonElement).disabled).toBe(true);
+      // Resuming reloads the metrics of the restored scope without another click.
+      expect((await screen.findByTestId('studio-catalog-count')).textContent).toBe('2');
+      mockRunDryRunValidation.mockResolvedValue([]);
+      fireEvent.click(screen.getByText(t('workflow.validateNow')));
+      await waitFor(() => expect(mockRunDryRunValidation).toHaveBeenCalledTimes(1));
+    });
+
+    test('brings an error into view and shows the page inside PluginPage', async () => {
+      const scroll = jest.fn();
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = scroll;
+      try {
+        mockGenerateDraft.mockRejectedValueOnce(new Error('boom'));
+        render(<StudioPage />);
+        expect(screen.getByTestId('plugin-page')).toBeTruthy();
+        await setupScopeAndCatalog();
+        expect(scroll).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText(t('studio.actions.generateDraft')));
+        await screen.findByText('boom');
+        expect(scroll).toHaveBeenCalled();
+      } finally {
+        Element.prototype.scrollIntoView = original;
+      }
     });
 
     test('handoff with an unavailable datasource never falls back to a different source', async () => {
@@ -325,6 +349,7 @@ describe.each(SUPPORTED_LOCALES)(
       fireEvent.click(screen.getByText(t('studio.actions.applyPatch')));
       fireEvent.click(await screen.findByText(t('studio.actions.undo')));
       const redo = await screen.findByText(t('workflow.redo'));
+      jest.mocked(fetchScopedMetricCatalog).mockClear();
       const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
       try {
         fireEvent.click(redo);
@@ -338,6 +363,9 @@ describe.each(SUPPORTED_LOCALES)(
         confirm.mockRestore();
       }
       expect(mockBuildPreviewScene).not.toHaveBeenCalled();
+      // The scope is unchanged, so the loaded metrics stay and the copy can be edited at once.
+      expect(screen.getByTestId('studio-catalog-count').textContent).toBe('2');
+      expect(fetchScopedMetricCatalog).not.toHaveBeenCalled();
       mockImportDraft.mockClear();
     });
 

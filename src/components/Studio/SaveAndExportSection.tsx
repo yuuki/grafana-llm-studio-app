@@ -15,6 +15,8 @@ export interface SaveAndExportSectionProps {
   scopeMismatch: boolean;
   canSave: boolean;
   busyState: StudioBusyState;
+  canValidate: boolean;
+  onValidate: () => void;
   onSaveDashboard: () => void;
   onExportJson: () => void;
 }
@@ -31,6 +33,8 @@ export const SaveAndExportSection: React.FC<SaveAndExportSectionProps> = ({
   scopeMismatch,
   canSave,
   busyState,
+  canValidate,
+  onValidate,
   onSaveDashboard,
   onExportJson,
 }) => (
@@ -92,7 +96,10 @@ export const SaveAndExportSection: React.FC<SaveAndExportSectionProps> = ({
     </div>
     {!canSave && !scopeMismatch && busyState === 'idle' && job.currentIR && (
       <div style={{ fontSize: 12 }}>
-        {t('studio.save.requiresValidationHint', { revision: job.currentIR.revision })}
+        <p>{t('studio.save.requiresValidationHint', { revision: job.currentIR.revision })}</p>
+        <Button size="sm" variant="secondary" onClick={onValidate} disabled={!canValidate}>
+          {t('workflow.validateNow')}
+        </Button>
       </div>
     )}
   </div>

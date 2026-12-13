@@ -42,6 +42,12 @@ export const SafeImportPanel: React.FC<SafeImportPanelProps> = ({
           data-testid="studio-import-section"
           style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}
         >
+          <DashboardSearch
+            t={t}
+            value={importUid}
+            onSelect={onChangeImportUid}
+            disabled={busyState !== 'idle'}
+          />
           <Field label={t('studio.import.uidLabel')}>
             <Input
               disabled={busyState !== 'idle'}
@@ -61,12 +67,6 @@ export const SafeImportPanel: React.FC<SafeImportPanelProps> = ({
             </Button>
           </div>
           {!importReady && <small>{t('studio.errors.catalogRequired')}</small>}
-          <DashboardSearch
-            t={t}
-            value={importUid}
-            onSelect={onChangeImportUid}
-            disabled={busyState !== 'idle'}
-          />
         </div>
       )}
     </div>

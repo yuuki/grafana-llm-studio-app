@@ -1,6 +1,6 @@
 {
   "studio": {
-    "title": "LLM Dashboard Studio (MVP)",
+    "title": "LLM Dashboard Studio",
     "mockBanner": {
       "title": "開発・テスト用モックLLMモード",
       "body": "現在 llmMode=mock で動作しています。本番利用時は App Config で grafana-llm-app モードへ切り替えてください。"
@@ -370,7 +370,8 @@
       "excluded": "データソースが異なるか、指定スコープとの一致を確認できないクエリを {{total}} 件除外しました。",
       "limit": "対応する {{total}} パネルのうち優先度の高い {{max}} 件を選択しました。",
       "skipped": "指定条件で利用できるクエリがないパネルを {{total}} 件除外しました。",
-      "noPanels": "{{title}} に条件に合うパネルがないため、アラートだけを分析します。"
+      "noPanels": "{{title}} に条件に合うパネルがないため、アラートだけを分析します。",
+      "partial": "データ一部欠損（{{percent}}%）"
     },
     "result": {
       "heading": "分析レポート",
@@ -488,7 +489,7 @@
     "controls": "編集・保存へ",
     "resume": "前回のドラフトを再開",
     "dismiss": "履歴から削除",
-    "resumeHint": "有効期限内のサーバー上のドラフトを復元します。編集にはメトリクスの再取得が必要です。保存は新規作成になります。",
+    "resumeHint": "有効期限内のサーバー上のドラフトを復元し、メトリクスを再取得します。保存は新規作成になります。",
     "invalidTitle": "1～120文字のプレーンテキストで入力してください。",
     "range": "表示期間（プレビューと保存に反映）",
     "panel": "パネルを開く",
@@ -517,6 +518,34 @@
     "variable": "変数",
     "targetSource": "データソース",
     "queryId": "クエリ ID",
-    "noSource": "利用可能なデータソースがありません。管理者に許可リストと権限の確認を依頼してください。"
+    "noSource": "利用可能なデータソースがありません。管理者に許可リストと権限の確認を依頼してください。",
+    "validateNow": "このドラフトを検証"
+  },
+  "serverMessage": {
+    "generated": "初期ドラフトを生成しました。検証・プレビューを実行して内容を確認してください。",
+    "imported": "既存ダッシュボード（{{uid}}）をドラフトとして読み込みました。検証・プレビューを実行して内容を確認してください。",
+    "restored": "選択した版を新しいドラフトとして復元しました。保存前に検証・プレビューを実行してください。",
+    "undone": "直前の変更を取り消し、前のドラフトに戻しました。",
+    "repaired": "構文エラーのパネルを修復しました。変更したパネルを再検証してください。",
+    "noCandidates": "選択したスコープに利用できるメトリクスがないため、生成を中止しました。",
+    "cancelled": "生成をキャンセルしました。",
+    "noMatchingMetrics": "要求に合うメトリクスが選択したスコープに見つかりませんでした。",
+    "unknownMetric": "カタログにないメトリクスの参照を拒否しました:",
+    "schemaFailed": "ドラフトの形式検査に失敗しました:",
+    "queryFailed": "ドラフトの {{dialect}} 検査に失敗しました:",
+    "patchSchemaFailed": "修正内容の形式検査に失敗しました:",
+    "patchApplyFailed": "修正を適用できませんでした:",
+    "patchQueryFailed": "修正後の {{dialect}} 検査に失敗しました:",
+    "repairFailed": "自動修復に失敗しました:",
+    "repairSchemaFailed": "修復内容の形式検査に失敗しました:",
+    "repairApplyFailed": "修復を適用できませんでした:",
+    "repairQueryFailed": "修復後の {{dialect}} とスコープの検査に失敗しました:",
+    "wrongPanel": "選択したパネル（{{panel}}）以外への変更（{{operation}}）を拒否しました",
+    "repairWrongPanel": "対象外のパネルまたは操作（{{operation}}）を含む修復を拒否しました",
+    "repairDatasource": "修復ではデータソースを変更できません",
+    "repairQueryOnly": "修復で変更できるのは、失敗したパネルの {{dialect}} クエリだけです",
+    "repairDialect": "修復ではクエリ言語を変更できません（{{from}} -> {{to}}）",
+    "cancelledUnchanged": "処理をキャンセルしました。ドラフトは変更されていません。",
+    "cancelledRunning": "実行中の処理をキャンセルしました。"
   }
 }

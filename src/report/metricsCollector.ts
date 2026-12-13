@@ -479,7 +479,9 @@ async function runSingleRangeQuery(
                 range: true,
                 instant: false,
                 intervalMs,
-                maxDataPoints: 60,
+                // One point per step. With fewer, Grafana widens the step and a complete
+                // series looks incomplete in missingRatio.
+                maxDataPoints: Math.ceil((toMs - fromMs) / intervalMs),
               },
             ],
           },

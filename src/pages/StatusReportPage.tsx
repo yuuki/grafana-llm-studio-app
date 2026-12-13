@@ -22,13 +22,11 @@ export const StatusReportPage: React.FC = () => {
   const stageText = getKnownStageLabel(wf.liveStage?.stage, t);
 
   return (
-    <PluginPage>
+    <PluginPage
+      renderTitle={() => <h1>{t('report.pageTitle')}</h1>}
+      subTitle={t('report.pageSubtitle')}
+    >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', paddingBottom: '24px' }}>
-        <div>
-          <h2 style={{ margin: 0 }}>{t('report.pageTitle')}</h2>
-          <p style={{ margin: '4px 0 0', opacity: 0.8 }}>{t('report.pageSubtitle')}</p>
-        </div>
-
         {wf.publicCfg?.mockBanner && (
           <Alert title={t('studio.mockBanner.title')} severity="warning">
             {t('studio.mockBanner.body')}
