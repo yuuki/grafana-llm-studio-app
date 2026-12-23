@@ -29,7 +29,7 @@
     "@grafana/grafana-foundation-sdk": "0.0.22",
     "@grafana/i18n": "12.4.17",
     "@grafana/runtime": "12.4.17",
-    "@grafana/scenes": "9.3.4",
+    "@grafana/scenes": "9.3.5",
     "@grafana/schema": "12.4.17",
     "@grafana/ui": "12.4.17",
     "@prometheus-io/lezer-promql": "0.317.0",
