@@ -88,7 +88,6 @@ export function initStudioI18n(instance: I18nInstance = getSharedI18n()): I18nIn
       },
       returnEmptyString: false,
       initAsync: false,
-      showSupportNotice: false,
     });
   }
   registerBundles(instance);
