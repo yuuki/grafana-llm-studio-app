@@ -100,7 +100,6 @@ describe('Studio i18n shared i18next integration & locale parity', () => {
         'en-US': { grafana: { greeting: 'Hello Grafana' } },
       },
       initAsync: false,
-      showSupportNotice: false,
     });
 
     initStudioI18n(grafanaInstance);
@@ -140,7 +139,6 @@ describe('Studio i18n shared i18next integration & locale parity', () => {
         lng: grafanaLng,
         ns: ['grafana'],
         initAsync: false,
-        showSupportNotice: false,
       });
 
       // Simulate SystemJS `_export(getI18nInstance())`: only own enumerable properties are exposed.

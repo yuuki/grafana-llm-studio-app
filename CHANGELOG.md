@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The backend uses `grafana-plugin-sdk-go` `v0.303.3` (plugin protocol version 2, as before).
 - The PromQL validator uses the Prometheus parser `v0.317.0` through `parser.NewParser`, with every experimental parser option off as before.
 - The live preview uses `@grafana/scenes` `9.3.4`.
+- npm `overrides` replace versions that `@grafana/*` 12.4 pins, to resolve their advisories: `i18next` 26.7.2, `immutable` 5.1.10, `moment` 2.31.0, `papaparse` 5.7.2, `uuid` 11.1.1, and `react-use` 17.6.1, which moves `js-cookie` to 3.0.8. Grafana provides `i18next` at runtime, as before.
 
 ### Fixed
 - Studio shows its own breadcrumb, menu item and browser title, also after "Investigate in Studio". Reports no longer show two titles.
