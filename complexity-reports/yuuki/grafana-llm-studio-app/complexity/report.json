@@ -1,9 +1,9 @@
 {
   "repository": "yuuki/grafana-llm-studio-app/complexity",
   "ref": "refs/heads/main",
-  "commit": "546f057392d75a53466fa3b85fc650beda1665ea",
+  "commit": "d0472ae0d70dd646d12289d421baf0989a930c9e",
   "base_ref": "refs/heads/main",
-  "timestamp": "2026-12-28T11:51:12.780943791Z",
+  "timestamp": "2026-12-28T11:56:26.712501675Z",
   "custom_metrics": [
     {
       "key": "code_complexity_frontend",
