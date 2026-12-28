@@ -1,0 +1,135 @@
+{
+  "repository": "yuuki/grafana-llm-studio-app/complexity",
+  "ref": "refs/heads/main",
+  "commit": "546f057392d75a53466fa3b85fc650beda1665ea",
+  "base_ref": "refs/heads/main",
+  "timestamp": "2026-12-28T11:51:12.780943791Z",
+  "custom_metrics": [
+    {
+      "key": "code_complexity_frontend",
+      "name": "Code Complexity: frontend (src)",
+      "metadata": [
+        {
+          "key": "paths",
+          "name": "Analyzed paths",
+          "value": "src"
+        },
+        {
+          "key": "cccc_version",
+          "name": "cccc version",
+          "value": "v1.10.3"
+        }
+      ],
+      "metrics": [
+        {
+          "key": "function_count",
+          "name": "Function count",
+          "value": 797
+        },
+        {
+          "key": "cognitive_sum",
+          "name": "Cognitive: total",
+          "value": 3040
+        },
+        {
+          "key": "cognitive_max",
+          "name": "Cognitive: max",
+          "value": 43
+        },
+        {
+          "key": "cognitive_median",
+          "name": "Cognitive: median",
+          "value": 1
+        },
+        {
+          "key": "cognitive_p90",
+          "name": "Cognitive: p90",
+          "value": 12
+        },
+        {
+          "key": "cyclomatic_sum",
+          "name": "Cyclomatic: total",
+          "value": 3923
+        },
+        {
+          "key": "cyclomatic_max",
+          "name": "Cyclomatic: max",
+          "value": 76
+        },
+        {
+          "key": "cyclomatic_median",
+          "name": "Cyclomatic: median",
+          "value": 2
+        },
+        {
+          "key": "cyclomatic_p90",
+          "name": "Cyclomatic: p90",
+          "value": 12
+        }
+      ]
+    },
+    {
+      "key": "code_complexity_backend",
+      "name": "Code Complexity: backend (pkg cmd)",
+      "metadata": [
+        {
+          "key": "paths",
+          "name": "Analyzed paths",
+          "value": "pkg cmd"
+        },
+        {
+          "key": "cccc_version",
+          "name": "cccc version",
+          "value": "v1.10.3"
+        }
+      ],
+      "metrics": [
+        {
+          "key": "function_count",
+          "name": "Function count",
+          "value": 610
+        },
+        {
+          "key": "cognitive_sum",
+          "name": "Cognitive: total",
+          "value": 3410
+        },
+        {
+          "key": "cognitive_max",
+          "name": "Cognitive: max",
+          "value": 30
+        },
+        {
+          "key": "cognitive_median",
+          "name": "Cognitive: median",
+          "value": 3
+        },
+        {
+          "key": "cognitive_p90",
+          "name": "Cognitive: p90",
+          "value": 15
+        },
+        {
+          "key": "cyclomatic_sum",
+          "name": "Cyclomatic: total",
+          "value": 3542
+        },
+        {
+          "key": "cyclomatic_max",
+          "name": "Cyclomatic: max",
+          "value": 29
+        },
+        {
+          "key": "cyclomatic_median",
+          "name": "Cyclomatic: median",
+          "value": 4
+        },
+        {
+          "key": "cyclomatic_p90",
+          "name": "Cyclomatic: p90",
+          "value": 13
+        }
+      ]
+    }
+  ]
+}
